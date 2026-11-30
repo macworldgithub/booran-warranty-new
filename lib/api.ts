@@ -568,6 +568,9 @@ export const api = {
     noiseFault: boolean;
     diagnosticsAvailable: boolean;
     repairStage: string;
+    submissionType?: 'CLAIM' | 'PWA';
+    concernType?: 'VISUAL' | 'OPERATIONAL' | 'BOTH';
+    powertrain?: string;
   }): Promise<{
     brandPackId: string;
     brandPackVersion: number;
@@ -697,6 +700,9 @@ export const api = {
     diagnosticsAvailable: boolean;
     repairStage: "Pre-repair only" | "During repair" | "Repair complete";
     creatorRole?: string;
+    submissionType?: 'CLAIM' | 'PWA';
+    concernType?: 'VISUAL' | 'OPERATIONAL' | 'BOTH';
+    causalPartNumber?: string;
   }): Promise<WarrantyCase> {
     const res = await fetch(`${BASE_URL}/warranty-cases`, {
       method: "POST",
@@ -728,6 +734,16 @@ export const api = {
   },
 
   // Real multipart file upload â€” S3 or local disk
+  async getEvidenceRequirements(caseId: string): Promise<{ requiredRules: { ruleKey: string; name: string; mediaType: string }[]; missingRules: { ruleKey: string; name: string; mediaType: string }[]; totalMandatory: number; completedMandatory: number }> {
+    const res = await fetch(`${BASE_URL}/warranty-cases/${caseId}/evidence-requirements`, { headers: getAuthHeader() });
+    return handleResponse(res);
+  },
+
+  async updateCaseEvidenceDetails(caseId: string, details: Pick<WarrantyCase, 'submissionType' | 'concernType' | 'causalPartNumber'>): Promise<WarrantyCase> {
+    const res = await fetch(`${BASE_URL}/warranty-cases/${caseId}`, { method: 'PATCH', headers: getAuthHeader(), body: JSON.stringify(details) });
+    return handleResponse(res);
+  },
+
   async uploadEvidenceFile(
     caseId: string,
     file: File,

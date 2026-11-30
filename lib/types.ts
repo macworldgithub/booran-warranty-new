@@ -177,6 +177,9 @@ export interface WarrantyCase {
   brandPackVersion: number;
   roNumber: string;
   claimNumber?: string;
+  submissionType?: 'CLAIM' | 'PWA';
+  concernType?: 'VISUAL' | 'OPERATIONAL' | 'BOTH';
+  causalPartNumber?: string;
   status: CaseStatus;
   technicianId: string;
   technicianName: string;
@@ -260,6 +263,9 @@ export interface SubmissionPackResponse {
   caseId: string;
   roNumber: string;
   claimNumber?: string;
+  submissionType?: 'CLAIM' | 'PWA';
+  concernType?: 'VISUAL' | 'OPERATIONAL' | 'BOTH';
+  causalPartNumber?: string;
   brandName: string;
   siteName: string;
   generatedAt: string;

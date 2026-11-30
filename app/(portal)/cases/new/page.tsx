@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { ShieldAlert, FileText, ArrowRight, Sparkles, Check, Car, Building2, Wrench } from 'lucide-react';
 import { Header } from '../../../../components/header';
@@ -41,9 +41,14 @@ export default function NewCaseWizard() {
   const [concernTitle, setConcernTitle] = useState('');
   const [faultCategory, setFaultCategory] = useState<FaultCategory>('Battery and high-voltage (HV) components');
   const [partReplaced, setPartReplaced] = useState(false);
-  const [noiseFault, setNoiseFault] = useState(false);
+  const [submissionType, setSubmissionType] = useState<'CLAIM' | 'PWA'>('CLAIM');
+  const [concernType, setConcernType] = useState<'VISUAL' | 'OPERATIONAL' | 'BOTH'>('VISUAL');
+  const [causalPartNumber, setCausalPartNumber] = useState('');
+  const noiseFault = concernType !== 'VISUAL';
   const [diagnosticsAvailable, setDiagnosticsAvailable] = useState(true);
   const [repairStage, setRepairStage] = useState<'Pre-repair only' | 'During repair' | 'Repair complete'>('Repair complete');
+
+  const ruleRequest = useRef(0);
 
   // Evaluated Rules
   const [evaluatedRules, setEvaluatedRules] = useState<any>(null);
@@ -202,9 +207,10 @@ export default function NewCaseWizard() {
     if (brandId && faultCategory) {
       evaluateDynamicRules();
     }
-  }, [brandId, faultCategory, partReplaced, noiseFault, diagnosticsAvailable, repairStage]);
+  }, [brandId, faultCategory, partReplaced, noiseFault, diagnosticsAvailable, repairStage, submissionType, concernType, powertrain]);
 
   async function evaluateDynamicRules() {
+    const requestId = ++ruleRequest.current;
     try {
       const res = await api.evaluateRules({
         brandId: brandId || (availableBrands[0]?.id || 'brand_byd'),
@@ -212,9 +218,9 @@ export default function NewCaseWizard() {
         partReplaced,
         noiseFault,
         diagnosticsAvailable,
-        repairStage,
+        repairStage, submissionType, concernType, powertrain,
       });
-      setEvaluatedRules(res);
+      if (requestId === ruleRequest.current) setEvaluatedRules(res);
     } catch (err) {
       console.error('Rules engine evaluation error:', err);
     }
@@ -272,7 +278,7 @@ export default function NewCaseWizard() {
         partReplaced,
         noiseFault,
         diagnosticsAvailable,
-        repairStage,
+        repairStage, submissionType, concernType, causalPartNumber: causalPartNumber.trim(),
         creatorRole: currentUserRole || undefined,
       });
 
@@ -522,6 +528,22 @@ export default function NewCaseWizard() {
               </select>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label className="text-xs font-semibold">Submission Type
+                <select className="input-field mt-1" value={submissionType} onChange={event => setSubmissionType(event.target.value as typeof submissionType)}>
+                  <option value="CLAIM">Warranty Claim</option><option value="PWA">PWA / Pre-approval</option>
+                </select>
+              </label>
+              <label className="text-xs font-semibold">Concern Type
+                <select className="input-field mt-1" value={concernType} onChange={event => setConcernType(event.target.value as typeof concernType)}>
+                  <option value="VISUAL">Visual</option><option value="OPERATIONAL">Operational / Noise</option><option value="BOTH">Visual & Operational</option>
+                </select>
+              </label>
+              {['brand_chery', 'brand_kia', 'brand_isuzu', 'brand_isuzu_ute'].includes(brandId) && <label className="text-xs font-semibold">Causal Part Number *
+                <input className="input-field mt-1" required value={causalPartNumber} onChange={event => setCausalPartNumber(event.target.value)} placeholder="Required even if the part is not replaced" />
+              </label>}
+            </div>
+            {brandId === 'brand_chery' && <p className="text-xs text-slate-600">Odometer Out is optional for PWA and required for the completed claim.</p>}
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Technician Stated Concern</label>
               <textarea
@@ -543,16 +565,6 @@ export default function NewCaseWizard() {
                   className="w-4 h-4 rounded border-slate-300 text-[#E11F26] focus:ring-[#E11F26]"
                 />
                 <span>Part Replaced?</span>
-              </label>
-
-              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={noiseFault}
-                  onChange={(e) => setNoiseFault(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-[#E11F26] focus:ring-[#E11F26]"
-                />
-                <span>Noise/Audio Fault?</span>
               </label>
 
               <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">

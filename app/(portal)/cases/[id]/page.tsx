@@ -8,11 +8,17 @@ import { StatusBadge } from '../../../../components/status-badge';
 import { Modal } from '../../../../components/modal';
 import { useToast } from '../../../../components/toast';
 import { api, resolveMediaUrl } from '../../../../lib/api';
+import { CaseEvidenceRequirements } from '../../../../components/case-evidence-requirements';
 import { WarrantyCase, FlagReasonCode, SubmissionPackResponse } from '../../../../lib/types';
 
 const RULE_NAMES: Record<string, string> = {
   vin_photo: 'VIN Plate Photo',
-  odometer_photo: 'Odometer Cluster Photo',
+  odometer_photo: 'Odometer In Photo',
+  odometer_out_photo: 'Odometer Out Photo',
+  technical_hotline_pdf: 'Technical Hotline PDF',
+  part_barcode: 'Part Identifier Stamp / Label',
+  fault_video: 'Operational Defect Video',
+  video_before: 'Operational Defect Video',
   front_vehicle_photo: 'Front of Vehicle Reference',
   fault_closeup: 'Fault Close-up Photo',
   fault_location: 'Defect / Fault Location Photo',
@@ -518,8 +524,8 @@ export default function CaseDetailPage() {
     reasonCode?: string,
     prevPhotoUrl?: string
   ) {
-    if (userRole !== 'TECHNICIAN') {
-      showToast('Admin and Clerks are only authorized to review and flag cases, not upload or retake images.', 'error');
+    if (userRole !== 'TECHNICIAN' && !(ruleKey === 'technical_hotline_pdf' && ['CLERK', 'ADMIN'].includes(userRole) && !(caseData?.brandId === 'brand_kia' && (caseData.powertrain || caseData.vehicle?.powertrain) === 'EV'))) {
+      showToast('This evidence must be provided by the technician. Kia EV Hotline access is restricted.', 'error');
       return;
     }
 
@@ -546,9 +552,14 @@ export default function CaseDetailPage() {
     setRetakeModalOpen(true);
   }
 
-  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (uploadRuleKey === 'technical_hotline_pdf' && (file.type !== 'application/pdf' || await file.slice(0, 5).text() !== '%PDF-')) {
+      showToast('Select a valid Technical Hotline PDF. Scanned repair order PDFs are accepted.', 'error');
+      e.target.value = '';
+      return;
+    }
     setSelectedFile(file);
     // Generate local preview URL for the UI (does not go to server)
     const objectUrl = URL.createObjectURL(file);
@@ -1037,12 +1048,14 @@ export default function CaseDetailPage() {
           </div>
         )}
 
+        <CaseEvidenceRequirements caseData={caseData} userRole={userRole} onUpdated={setCaseData} onUpload={handleOpenRetakeModal} />
+
         {/* Evidence Gallery Section */}
         <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
               <h3 className="text-base font-bold text-slate-900 tracking-tight">Audit Evidence Pack Gallery</h3>
-              <p className="text-xs text-slate-500">BYD-WB-2602-02 Attachment A standardized shots & videos</p>
+              <p className="text-xs text-slate-500">Manufacturer evidence requirements, photos, videos and documents</p>
             </div>
             <div className="flex items-center gap-3">
               <span className="text-xs text-slate-700 font-bold">
@@ -1617,7 +1630,12 @@ export default function CaseDetailPage() {
               className="input-field text-xs"
             >
               <option value="vin_photo">VIN Plate Photo</option>
-              <option value="odometer_photo">Odometer Cluster Photo</option>
+              <option value="odometer_photo">Odometer In Photo</option>
+                  <option value="odometer_out_photo">Odometer Out Photo</option>
+                  <option value="technical_hotline_pdf">Technical Hotline PDF</option>
+                  <option value="part_barcode">Part Identifier Stamp / Label</option>
+                  <option value="fault_video">Chery Operational Defect Video</option>
+                  <option value="video_before">Operational Defect Video</option>
               <option value="fault_location">Defect / Fault Location Photo</option>
               <option value="tier2_hv_isolation">HV Battery Isolation Test</option>
               <option value="noise_video">Audio / Vibration Recording</option>
@@ -1764,7 +1782,7 @@ export default function CaseDetailPage() {
 
       {/* Dedicated Technician Retake & Evidence Upload Modal (Spec §6, §8.3) */}
       <Modal
-        isOpen={retakeModalOpen && userRole === 'TECHNICIAN'}
+        isOpen={retakeModalOpen && ['TECHNICIAN', 'CLERK', 'ADMIN'].includes(userRole)}
         onClose={() => setRetakeModalOpen(false)}
         title={uploadReasonCode ? `📸 Retake Evidence: ${uploadName}` : `Upload Evidence: ${uploadName}`}
         maxWidth="lg"
@@ -1850,6 +1868,7 @@ export default function CaseDetailPage() {
                 <label className="block font-bold text-slate-800 mb-1">Evidence Gate / Rule</label>
                 <select
                   value={uploadRuleKey}
+                  disabled={userRole !== 'TECHNICIAN'}
                   onChange={(e) => {
                     setUploadRuleKey(e.target.value);
                     const opt = e.target.options[e.target.selectedIndex].text;
@@ -1860,7 +1879,12 @@ export default function CaseDetailPage() {
                   <option value="fault_location">Defect / Fault Location Photo</option>
                   <option value="fault_closeup">Fault Close-up Photo</option>
                   <option value="vin_photo">VIN Plate Photo</option>
-                  <option value="odometer_photo">Odometer Cluster Photo</option>
+                  <option value="odometer_photo">Odometer In Photo</option>
+                  <option value="odometer_out_photo">Odometer Out Photo</option>
+                  <option value="technical_hotline_pdf">Technical Hotline PDF</option>
+                  <option value="part_barcode">Part Identifier Stamp / Label</option>
+                  <option value="fault_video">Chery Operational Defect Video</option>
+                  <option value="video_before">Operational Defect Video</option>
                   <option value="front_vehicle_photo">Front of Vehicle Reference</option>
                   <option value="tier2_hv_isolation">HV Battery Isolation Test</option>
                   <option value="old_part_serial">Old Part Serial Barcode</option>
@@ -1954,7 +1978,7 @@ export default function CaseDetailPage() {
                     Captured Evidence Preview
                   </span>
                   <div className="h-44 rounded-lg overflow-hidden bg-white border border-slate-200 flex items-center justify-center">
-                    <img src={uploadStorageUrl} alt="Preview" className="w-full h-full object-contain" />
+                    <>{selectedFile?.type === 'application/pdf' ? <span className="text-sm font-semibold">PDF: {selectedFile.name}</span> : selectedFile?.type.startsWith('video/') ? <video src={uploadStorageUrl} controls className="w-full h-full object-contain" /> : <img src={uploadStorageUrl} alt="Preview" className="w-full h-full object-contain" />}</>
                   </div>
                   {uploadOcrText && (
                     <p className="text-[11px] text-emerald-700 font-mono font-bold">
@@ -1977,8 +2001,7 @@ export default function CaseDetailPage() {
             </label>
             <input
               type="file"
-              accept="image/*,video/mp4"
-              capture="environment"
+              accept={uploadRuleKey === 'technical_hotline_pdf' ? 'application/pdf,.pdf' : 'image/*,video/mp4,video/webm,application/pdf'}
               onChange={handleFileSelect}
               className="block w-full text-xs text-slate-700 file:mr-3 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#E11F26] file:text-white hover:file:opacity-90 file:cursor-pointer border border-slate-300 rounded-xl p-2 bg-white"
             />
