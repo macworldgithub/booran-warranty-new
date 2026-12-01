@@ -1,3 +1,4 @@
+import type { DecodedRegoVehicle, RegistrationState } from './types';
 import {
   UserProfile,
   UserRole,
@@ -884,6 +885,24 @@ export const api = {
   },
 
   // Vehicle / VIN Decoder
+  async decodeRego(rego: string, state: RegistrationState, signal?: AbortSignal): Promise<DecodedRegoVehicle> {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    const timer = setTimeout(abort, 12000);
+    if (signal?.aborted) abort();
+    else signal?.addEventListener('abort', abort, { once: true });
+    try {
+      const response = await fetch(`${BASE_URL}/vehicle/decode-rego`, {
+        method: 'POST', headers: getAuthHeader(), signal: controller.signal,
+        body: JSON.stringify({ rego: rego.replace(/[ -]/g, '').toUpperCase(), state }),
+      });
+      return await handleResponse(response);
+    } catch (error) {
+      if (controller.signal.aborted && !signal?.aborted) throw new Error('Vehicle lookup timed out. Please retry, or enter the VIN manually.');
+      throw error;
+    } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
+  },
+
   async decodeVin(vin: string): Promise<DecodedVehicle> {
     const res = await fetch(`${BASE_URL}/vehicle/decode-vin`, {
       method: "POST",

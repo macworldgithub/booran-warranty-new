@@ -297,6 +297,19 @@ export interface SubmissionPackResponse {
   }[];
 }
 
+export type RegistrationState = 'ACT' | 'NSW' | 'NT' | 'QLD' | 'SA' | 'TAS' | 'VIC' | 'WA';
+export interface DecodedRegoVehicle {
+  rego: string;
+  state: RegistrationState;
+  vin?: string;
+  make: string;
+  model: string;
+  year: number | null;
+  powertrain?: PowertrainType;
+  provider: string;
+  requiresManualConfirm: boolean;
+}
+
 export interface DecodedVehicle {
   vin: string;
   make: string;

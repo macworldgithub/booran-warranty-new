@@ -13,6 +13,7 @@ import {
   ArrowRight,
   Filter,
 } from 'lucide-react';
+import { PortalVehicleLookup } from '../../../components/portal-vehicle-lookup';
 import { Header } from '../../../components/header';
 import { StatusBadge } from '../../../components/status-badge';
 import { Pagination } from '../../../components/pagination';
@@ -211,6 +212,7 @@ export default function CasesPage() {
       />
 
       <div className="p-3 sm:p-6 lg:p-8 space-y-4 sm:space-y-6 max-w-[1600px] mx-auto w-full">
+        <PortalVehicleLookup />
         {/* Urgent Retake Action Banner for Technicians (Spec §6, §8.3) */}
         {flaggedCases.length > 0 && userRole === 'TECHNICIAN' && (
           <div className="p-4 sm:p-5 rounded-2xl bg-red-50 border-2 border-[#E11F26] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-slideInLeft">

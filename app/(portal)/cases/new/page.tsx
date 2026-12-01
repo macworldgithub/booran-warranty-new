@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { ShieldAlert, FileText, ArrowRight, Sparkles, Check, Car, Building2, Wrench } from 'lucide-react';
+import { RegoVinLookup } from '../../../../components/rego-vin-lookup';
 import { Header } from '../../../../components/header';
 import { useToast } from '../../../../components/toast';
 import { api } from '../../../../lib/api';
@@ -22,6 +23,7 @@ export default function NewCaseWizard() {
   const [sites, setSites] = useState<Site[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [loading, setLoading] = useState(false);
+  const [regoBusy, setRegoBusy] = useState(false);
   const [vinDecoding, setVinDecoding] = useState(false);
   const [currentUserRole, setCurrentUserRole] = useState<string | null>(null);
   const [authorizedSiteIds, setAuthorizedSiteIds] = useState<string[]>([]);
@@ -416,8 +418,13 @@ export default function NewCaseWizard() {
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
             <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
               <span className="w-5 h-5 rounded-full bg-red-50 text-[#E11F26] border border-red-200 flex items-center justify-center text-xs font-bold">2</span>
-              Vehicle Identification & RedBooks VIN Decoder
+              Vehicle Identification
             </h3>
+
+            <RegoVinLookup onClear={() => { setVin(''); setMake(''); setModel(''); setYear(''); }} disabled={vinDecoding} resetKey={vin} onBusyChange={setRegoBusy} onFound={vehicle => {
+              setVin(vehicle.vin || ''); setMake(vehicle.make || ''); setModel(vehicle.model || ''); setYear(vehicle.year ?? '');
+              if (vehicle.powertrain) setPowertrain(vehicle.powertrain);
+            }} />
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
@@ -440,6 +447,8 @@ export default function NewCaseWizard() {
                     required
                     maxLength={17}
                     value={vin}
+                    disabled={regoBusy}
+                    aria-label="Vehicle VIN"
                     onChange={(e) => setVin(e.target.value.toUpperCase())}
                     placeholder="e.g. LGXCE4C86P0019283"
                     className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono uppercase tracking-wider text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#E11F26] focus:outline-none transition-all"
@@ -447,7 +456,7 @@ export default function NewCaseWizard() {
                   <button
                     type="button"
                     onClick={handleDecodeVin}
-                    disabled={vinDecoding}
+                    disabled={vinDecoding || regoBusy}
                     className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 text-xs font-bold whitespace-nowrap transition-all cursor-pointer"
                   >
                     {vinDecoding ? 'Decoding...' : 'Decode VIN'}
@@ -642,7 +651,7 @@ export default function NewCaseWizard() {
             </button>
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || regoBusy || vinDecoding}
               className="w-full sm:w-auto px-8 py-3 rounded-xl bg-[#E11F26] hover:bg-[#c81a20] text-white text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-[0.99]"
             >
               <span>{loading ? 'Initializing Ticket...' : 'Create Ticket & Launch Evidence Capture'}</span>
