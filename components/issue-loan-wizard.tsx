@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode }
 import { ChevronDown, X } from 'lucide-react';
 import Image from 'next/image';
 import { api } from '@/lib/api';
-import type { LoanAgreement, LoanAgreementPhotos, LoanReservation, UserProfile } from '@/lib/types';
+import type { LoanAgreement, LoanAgreementPhotos, LoanReservation, RegistrationState, UserProfile } from '@/lib/types';
 import { availableLoanFleet, localLoanDateTime, LOAN_PHOTO_SLOTS, readLoanPhoto } from '@/lib/loan-handover';
 import { LOAN_TERMS_TEXT } from '@/lib/loan-terms';
 import { LoanSignaturePad } from './loan-signature-pad';
@@ -65,6 +65,10 @@ export function IssueLoanWizard({ sites, initialSiteId, purpose, staff, agreemen
   const [open, setOpen] = useState([1, 2]);
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
+  const [regoState, setRegoState] = useState<RegistrationState>('VIC');
+  const [regoLookup, setRegoLookup] = useState({ busy: false, message: '', failed: false });
+  const regoRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => regoRequest.current?.abort(), []);
   const [error, setError] = useState('');
   const [draftId, setDraftId] = useState(draft?.id || '');
   const created = useRef(draft || null);
@@ -92,6 +96,33 @@ export function IssueLoanWizard({ sites, initialSiteId, purpose, staff, agreemen
   const check = (label: string, checked: boolean, change: (value: boolean) => void) => <label className="flex items-start gap-2 text-sm text-slate-700">
     <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-red-600" checked={checked} onChange={event => change(event.target.checked)} />{label}
   </label>;
+  // Rego lookup: fills Make, Model, Year and VIN from the registration (same service as New Case).
+  const lookupRego = async () => {
+    const rego = form.rego.replace(/[ -]/g, '').toUpperCase();
+    if (!/^[A-Z0-9]{1,9}$/.test(rego) || regoLookup.busy) return;
+    regoRequest.current?.abort();
+    const controller = new AbortController();
+    regoRequest.current = controller;
+    setRegoLookup({ busy: true, message: 'Looking up registration…', failed: false });
+    try {
+      const vehicle = await api.decodeRego(rego, regoState, controller.signal);
+      if (regoRequest.current !== controller) return;
+      if (vehicle.rego?.replace(/[ -]/g, '').toUpperCase() !== rego) throw new Error('The returned registration does not match. Check the rego and state, then retry.');
+      setForm(current => ({
+        ...current, rego,
+        make: vehicle.make || current.make, model: vehicle.model || current.model,
+        year: vehicle.year ? String(vehicle.year) : current.year, vin: vehicle.vin || current.vin,
+      }));
+      setRegoLookup({ busy: false, failed: false, message: vehicle.vin
+        ? 'Vehicle details filled from the registration. Check them against the car.'
+        : 'Make and model filled, but no VIN was returned. Enter the VIN from the vehicle.' });
+    } catch (lookupError) {
+      if (regoRequest.current !== controller || controller.signal.aborted) return;
+      setRegoLookup({ busy: false, failed: true, message: lookupError instanceof Error ? lookupError.message : 'Registration lookup failed. Enter the details manually or retry.' });
+    } finally {
+      if (regoRequest.current === controller) regoRequest.current = null;
+    }
+  };
   const fail = (section: number, message: string) => {
     setOpen(current => [...new Set([...current, section])]); setError(message);
     dialog.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: 'nearest' });
@@ -201,7 +232,17 @@ export function IssueLoanWizard({ sites, initialSiteId, purpose, staff, agreemen
             <fieldset disabled={locked} className="space-y-3">
               <label className="block text-xs font-semibold">Dealership rooftop *<select aria-label="Issue dealership rooftop" disabled={!!reservation} className={inputClass} value={siteId} onChange={event => { setSiteId(event.target.value); setForm(current => ({ ...current, rego: '', make: '', model: '', year: '', vin: '', odometer: '' })); }}>{sites.map(site => <option key={site.siteId} value={site.siteId}>{site.fullName}</option>)}</select></label>
               {!!fleet.length && <div><p className="mb-2 text-xs font-semibold">Quick Select Dealership Fleet</p><div className="flex flex-wrap gap-2">{fleet.map(loan => <button key={loan.id} type="button" className={`${secondary} text-left`} onClick={() => setForm(current => ({ ...current, rego: loan.vehicle.rego, make: loan.vehicle.make, model: loan.vehicle.model, year: String(loan.vehicle.year), vin: loan.vehicle.vin, odometer: String(loan.inbound?.odometerIn ?? loan.outbound.odometerOut) }))}><strong>{loan.vehicle.rego}</strong><span className="block text-xs font-normal">{loan.vehicle.make} {loan.vehicle.model}</span></button>)}</div></div>}
-              <div className="grid gap-3 sm:grid-cols-2">{field('rego', 'Loan vehicle rego', { required: true })}{field('make', 'Make', { required: true })}{field('model', 'Model', { required: true })}{field('year', 'Year', { required: true, type: 'number', min: 1900, max: new Date().getFullYear() + 2 })}</div>
+              <div className="grid items-end gap-3 sm:grid-cols-[1fr_110px_auto]">
+                <label className="block min-w-0 text-xs font-semibold text-slate-700">Loan vehicle rego *<input required className={inputClass} value={form.rego}
+                  onChange={event => { regoRequest.current?.abort(); regoRequest.current = null; setForm(current => ({ ...current, rego: event.target.value.toUpperCase() })); setRegoLookup({ busy: false, message: '', failed: false }); }}
+                  onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void lookupRego(); } }} /></label>
+                <label className="block text-xs font-semibold text-slate-700">State<select aria-label="Loan vehicle registration state" className={inputClass} value={regoState} onChange={event => setRegoState(event.target.value as RegistrationState)}>{(['ACT', 'NSW', 'NT', 'QLD', 'SA', 'TAS', 'VIC', 'WA'] as RegistrationState[]).map(state => <option key={state}>{state}</option>)}</select></label>
+                <button type="button" onClick={() => void lookupRego()} disabled={regoLookup.busy || !form.rego.trim()} className="h-[42px] rounded-lg bg-red-600 px-4 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50">{regoLookup.busy ? 'Looking up…' : regoLookup.failed ? 'Retry lookup' : 'Look up rego'}</button>
+              </div>
+              {regoLookup.message
+                ? <p role={regoLookup.failed ? 'alert' : 'status'} aria-live="polite" className={`text-xs ${regoLookup.failed ? 'text-red-700' : 'text-slate-600'}`}>{regoLookup.message}</p>
+                : <p className="text-xs text-slate-500">Enter the rego and press Look up rego to fill Make, Model, Year and VIN.</p>}
+              <div className="grid gap-3 sm:grid-cols-3">{field('make', 'Make', { required: true })}{field('model', 'Model', { required: true })}{field('year', 'Year', { required: true, type: 'number', min: 1900, max: new Date().getFullYear() + 2 })}</div>
               {field('vin', 'Vehicle VIN', { required: true, maxLength: 17 })}{field('ro', 'Repair order number (optional)')}
               <div className="grid gap-3 sm:grid-cols-2">{field('returnDate', 'Expected return date', { required: true, type: 'date', min: today(), disabled: !!reservation })}{field('returnTime', 'Return time', { required: true, type: 'time', disabled: !!reservation })}</div>
               <p className="rounded-lg bg-red-50 p-3 text-xs text-red-900">Daily allowance: <strong>50 km/day</strong> included. Excess kilometres billed at <strong>$0.50/km</strong> upon return.</p>
