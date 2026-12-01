@@ -40,24 +40,18 @@ export function clearStoredSession(): void {
 
 export function resolveMediaUrl(url?: string | null): string {
   if (!url) return '';
-  if (
-    url.startsWith('http://') ||
-    url.startsWith('https://') ||
-    url.startsWith('blob:') ||
-    url.startsWith('data:')
-  ) {
-    return url;
+  if (/^(blob:|data:|file:|content:)/.test(url)) return url;
+  const backendBase = (process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_API_URL?.replace('/api/v1', '') || 'https://warranty-evidence.omnisuiteai.com').replace(/\/+$/, '');
+  let resolved = new URL(url, backendBase + '/');
+  if (resolved.hostname.endsWith('.amazonaws.com') && resolved.pathname.startsWith('/cases/')) {
+    resolved = new URL('/api/v1/media', backendBase);
+    resolved.searchParams.set('url', url);
   }
-  if (url.startsWith('file://')) {
-    return url;
+  if (typeof window !== 'undefined' && resolved.origin === new URL(backendBase).origin && (resolved.pathname.startsWith('/uploads/') || resolved.pathname === '/api/v1/media')) {
+    const token = localStorage.getItem('booran_jwt') || localStorage.getItem('booran_auth_token');
+    if (token) resolved.searchParams.set('access_token', token);
   }
-  const backendBase =
-    process.env.NEXT_PUBLIC_BACKEND_URL ||
-    (typeof window !== 'undefined'
-      ? process.env.NEXT_PUBLIC_API_URL?.replace('/api/v1', '') || 'https://warranty-evidence.omnisuiteai.com'
-      : 'https://warranty-evidence.omnisuiteai.com');
-  const cleanPath = url.startsWith('/') ? url : `/${url}`;
-  return `${backendBase.replace(/\/+$/, '')}${cleanPath}`;
+  return resolved.toString();
 }
 
 function getAuthHeader(): HeadersInit {
@@ -1291,8 +1285,11 @@ export const api = {
     return handleResponse(res);
   },
 
-  async getHoistSummary(facility?: string): Promise<HoistSummary> {
-    const query = facility && facility !== 'all' ? '?facility=' + facility : '';
+  async getHoistSummary(facility?: string, siteId?: string): Promise<HoistSummary> {
+    const params = new URLSearchParams();
+    if (facility && facility !== 'all') params.set('facility', facility);
+    if (siteId) params.set('siteId', siteId);
+    const query = params.size ? '?' + params.toString() : '';
     const res = await fetch(`${BASE_URL}/hoists/summary${query}`, {
       headers: getAuthHeader(),
     });
@@ -1306,9 +1303,10 @@ export const api = {
     return handleResponse(res);
   },
 
-  async getHoistInspections(params?: { hoistId?: string; facility?: string; shiftDate?: string; limit?: number }): Promise<HoistInspection[]> {
+  async getHoistInspections(params?: { hoistId?: string; facility?: string; siteId?: string; shiftDate?: string; limit?: number }): Promise<HoistInspection[]> {
     const searchParams = new URLSearchParams();
     if (params?.hoistId) searchParams.append('hoistId', params.hoistId);
+    if (params?.siteId) searchParams.append('siteId', params.siteId);
     if (params?.facility && params.facility !== 'all') searchParams.append('facility', params.facility);
     if (params?.shiftDate) searchParams.append('shiftDate', params.shiftDate);
     if (params?.limit) searchParams.append('limit', String(params.limit));

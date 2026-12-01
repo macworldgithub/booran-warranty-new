@@ -216,7 +216,7 @@ export default function UsersPage() {
       setFormError('A replacement password must be at least 6 characters.');
       return;
     }
-    if (allowsMultipleSites && formData.authorizedSiteIds.length === 0) {
+    if (!editingUser && allowsMultipleSites && formData.authorizedSiteIds.length === 0) {
       setFormError('Select at least one dealership site for this user.');
       return;
     }
@@ -241,6 +241,11 @@ export default function UsersPage() {
 
       if (editingUser && allowsMultipleSites) {
         const missingSites = payload.authorizedSiteIds.filter((id) => !savedUser.authorizedSiteIds?.includes(id));
+        const unexpectedSites = (savedUser.authorizedSiteIds || []).filter(id => !payload.authorizedSiteIds.includes(id));
+        if (unexpectedSites.length > 0) {
+          setFormError('The server did not remove the selected site permissions. Deploy the updated backend and retry.');
+          return;
+        }
         if (missingSites.length > 0) {
           const names = missingSites.map((id) => sites.find((site) => site.id === id)?.name || id);
           setFormError(`The server did not save these dealership assignments: ${names.join(', ')}.`);
@@ -717,7 +722,7 @@ export default function UsersPage() {
                 {allowsMultipleSites ? (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-[11px] text-slate-500">{formData.authorizedSiteIds.length} selected</p>
+                      <p className="text-[11px] text-slate-500">{formData.authorizedSiteIds.length} selected{editingUser && formData.authorizedSiteIds.length === 0 ? ' ? no site access' : ''}</p>
                       <label className="sr-only" htmlFor="dealership-search">Search dealership sites</label>
                     </div>
                     <input id="dealership-search" type="search" value={dealershipSearch} onChange={(e) => setDealershipSearch(e.target.value)} placeholder="Search dealership sites…" className="input-field text-xs w-full" />

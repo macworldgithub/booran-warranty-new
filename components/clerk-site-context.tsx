@@ -48,12 +48,12 @@ export function ClerkSiteProvider({
   children: React.ReactNode;
 }) {
   const authorizedSiteIds = useMemo(
-    () => (Array.isArray(user.authorizedSiteIds) ? user.authorizedSiteIds : []),
-    [user.authorizedSiteIds],
+    () => user.authorizedSiteIds?.length ? user.authorizedSiteIds : user.defaultSiteId ? [user.defaultSiteId] : [],
+    [user.authorizedSiteIds, user.defaultSiteId],
   );
   const [assignedSites, setAssignedSites] = useState<Site[]>(() => authorizedSiteIds.map(fallbackSite));
   const [activeSiteId, setActiveSiteState] = useState(() => {
-    if (typeof window === 'undefined' || user.role !== 'CLERK') return ALL_ASSIGNED_SITES;
+    if (typeof window === 'undefined' || user.role === 'ADMIN') return ALL_ASSIGNED_SITES;
     const stored = localStorage.getItem(storageKey(user.id));
     if (stored === ALL_ASSIGNED_SITES && authorizedSiteIds.length > 1) return stored;
     if (stored && authorizedSiteIds.includes(stored)) return stored;
@@ -61,14 +61,16 @@ export function ClerkSiteProvider({
   });
 
   useEffect(() => {
-    if (user.role !== 'CLERK') return;
+    if (user.role === 'ADMIN') return;
+    setAssignedSites(authorizedSiteIds.map(fallbackSite));
+    setActiveSiteState(current => current === ALL_ASSIGNED_SITES || authorizedSiteIds.includes(current) ? current : authorizedSiteIds[0] || ALL_ASSIGNED_SITES);
     api.getSites()
       .then((sites) => setAssignedSites(sites.filter((site) => authorizedSiteIds.includes(site.id) && site.isActive !== false)))
       .catch(() => setAssignedSites(authorizedSiteIds.map(fallbackSite)));
   }, [authorizedSiteIds, user.role]);
 
   const setActiveSiteId = (siteId: string) => {
-    if (user.role !== 'CLERK') return;
+    if (user.role === 'ADMIN') return;
     if (siteId !== ALL_ASSIGNED_SITES && !authorizedSiteIds.includes(siteId)) return;
     setActiveSiteState(siteId);
     localStorage.setItem(storageKey(user.id), siteId);

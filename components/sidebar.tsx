@@ -225,7 +225,7 @@ export function Sidebar({
           <span className="text-[10px] font-mono text-slate-400 uppercase">5 Sites</span>
         </div>
 
-        {isClerk && assignedSites.length > 0 && (
+        {!isAdmin && assignedSites.length > 0 && (
           <div className="mx-3 mt-3 rounded-xl border border-slate-700 bg-slate-900 p-3">
             <label
               htmlFor="clerk-active-rooftop"

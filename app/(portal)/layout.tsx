@@ -6,7 +6,7 @@ import { Sidebar } from '../../components/sidebar';
 import { MobileNav } from '../../components/mobile-nav';
 import { ToastProvider } from '../../components/toast';
 import { UserProfile } from '../../lib/types';
-import { clearStoredSession } from '../../lib/api';
+import { api, clearStoredSession } from '../../lib/api';
 import { ClerkSiteProvider } from '../../components/clerk-site-context';
 import { canReadHistoricalArchive } from '../../lib/historical-archive';
 import { MobileMenuProvider, useMobileMenu } from '../../components/mobile-menu-context';
@@ -55,47 +55,34 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const userStr = localStorage.getItem('booran_user') || localStorage.getItem('booran_user_profile');
+    let active = true;
+    const authorize = async () => {
+      setLoading(true);
       const token = localStorage.getItem('booran_jwt') || localStorage.getItem('booran_auth_token');
-
-      if (!userStr || !token) {
-        router.replace('/login');
-        return;
+      if (!token?.startsWith('session_v1.')) {
+        clearStoredSession(); router.replace('/login'); return;
       }
-
-      if (!token.startsWith('session_v1.')) {
-        clearStoredSession();
-        router.replace('/login');
-        return;
-      }
-
       try {
-        const parsed = JSON.parse(userStr);
-        const role = String(parsed.role || '').toUpperCase();
-        if (role === 'CLERK') {
-          const allowedPrefixes = ['/dashboard', '/cases', '/loaners', '/test-drives', '/hoists'];
-          if (canReadHistoricalArchive(role, parsed.email || '')) allowedPrefixes.push('/historical-archive');
-          if (!allowedPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
-            router.replace('/dashboard');
-            return;
+        const profile = await api.getMe();
+        if (!active) return;
+        localStorage.setItem('booran_user', JSON.stringify(profile));
+        const role = profile.role;
+        if (role !== 'ADMIN') {
+          const allowed = role === 'CLERK'
+            ? ['/dashboard', '/cases', '/loaners', '/test-drives', '/hoists']
+            : ['/cases', '/brand-packs', '/hoists'];
+          if (canReadHistoricalArchive(role, profile.email || '')) allowed.push('/historical-archive');
+          if (!allowed.some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
+            router.replace(role === 'CLERK' ? '/dashboard' : '/cases'); return;
           }
         }
-        if (role === 'TECHNICIAN') {
-          const allowedPrefixes = ['/cases', '/brand-packs', '/hoists'];
-          if (!allowedPrefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
-            router.replace('/cases');
-            return;
-          }
-        }
-        setUser(parsed);
-      } catch (err) {
-        router.replace('/login');
-        return;
+        setUser(profile); setLoading(false);
+      } catch {
+        if (active) router.replace('/login');
       }
-
-      setLoading(false);
-    }
+    };
+    void authorize();
+    return () => { active = false; };
   }, [pathname, router]);
 
   if (loading) {

@@ -795,7 +795,7 @@ export default function CaseDetailPage() {
                       <div className="flex items-start gap-3.5">
                         {matchingItem?.storageUrl && (
                           <div className="w-16 h-16 rounded-lg overflow-hidden border border-red-200 bg-slate-100 flex-shrink-0 relative shadow-xs">
-                            <img src={matchingItem.storageUrl} alt={itemName} className="w-full h-full object-cover" />
+                            <img src={resolveMediaUrl(matchingItem.storageUrl)} alt={itemName} className="w-full h-full object-cover" />
                             <span className="absolute inset-0 bg-red-900/40 flex items-center justify-center text-[9px] font-bold text-white uppercase">
                               Flagged
                             </span>

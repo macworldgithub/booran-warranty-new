@@ -1,6 +1,7 @@
 'use client';
+import { ALL_ASSIGNED_SITES, useClerkSite } from '@/components/clerk-site-context';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   RotateCw,
   Search,
@@ -30,6 +31,9 @@ const CHECKLIST_ITEMS_DEF = [
 
 export default function HoistsPage() {
   const { showToast } = useToast();
+  const { activeSiteId } = useClerkSite();
+  const siteId = activeSiteId !== ALL_ASSIGNED_SITES ? activeSiteId : undefined;
+  const loadSequence = useRef(0);
   const [hoists, setHoists] = useState<Hoist[]>([]);
   const [summary, setSummary] = useState<HoistSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -51,21 +55,23 @@ export default function HoistsPage() {
   const [submittingInspection, setSubmittingInspection] = useState(false);
 
   const loadData = useCallback(async () => {
+    const sequence = ++loadSequence.current;
     try {
-      setLoading(true);
+      setLoading(true); setHoists([]); setSummary(null);
       const [hoistsData, summaryData] = await Promise.all([
-        api.getHoists(facilityFilter === 'all' ? undefined : facilityFilter),
-        api.getHoistSummary(facilityFilter === 'all' ? undefined : facilityFilter),
+        api.getHoists(facilityFilter === 'all' ? undefined : facilityFilter, siteId),
+        api.getHoistSummary(facilityFilter === 'all' ? undefined : facilityFilter, siteId),
       ]);
+      if (sequence !== loadSequence.current) return;
       setHoists(hoistsData || []);
       setSummary(summaryData || null);
     } catch (err: any) {
       console.error('Failed to load hoists:', err);
       showToast('Failed to load hoist data from backend', 'error');
     } finally {
-      setLoading(false);
+      if (sequence === loadSequence.current) setLoading(false);
     }
-  }, [facilityFilter, showToast]);
+  }, [facilityFilter, showToast, siteId]);
 
   useEffect(() => {
     loadData();
