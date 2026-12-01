@@ -26,6 +26,7 @@ import { Header } from '@/components/header';
 import { api } from '@/lib/api';
 import { LoanAgreement, LoanAgreementKpis, LoanReservation, UserProfile } from '@/lib/types';
 import { LoanReservationsPanel } from '@/components/loan-reservations-panel';
+import { TdlRecordsPanel } from '@/components/tdl-records-panel';
 import { IssueLoanWizard } from '@/components/issue-loan-wizard';
 import { ALL_ASSIGNED_SITES, useClerkSite } from '@/components/clerk-site-context';
 
@@ -168,9 +169,9 @@ export default function LoanersPage() {
           ? profile.authorizedSiteIds
           : profile.defaultSiteId ? [profile.defaultSiteId] : [];
 
-        const assignedSites: string[] = role === 'CLERK' ? rawAssigned : rawAssigned.length > 0
-          ? rawAssigned
-          : (siteList || []).map((s: any) => s.id);
+        const assignedSites: string[] = role === 'ADMIN'
+          ? (siteList || []).map((s: any) => s.id)
+          : rawAssigned;
 
         const defaultSiteId = profile.defaultSiteId || assignedSites[0] || '';
         setUserRole(role || me?.role || stored.role || '');
@@ -720,6 +721,8 @@ export default function LoanersPage() {
           agreements={agreements}
           onIssue={issueReservedVehicle}
         />}
+
+        {sessionReady && <TdlRecordsPanel siteId={isTechnician ? technicianSiteId : selectedSiteId} isAdmin={userRole === 'ADMIN'} permissionKey={`${userRole}:${authorizedSiteIds.slice().sort().join(',')}`} />}
 
         {/* KPI Stat Cards */}
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">

@@ -1,4 +1,5 @@
 import type { DecodedRegoVehicle, RegistrationState } from './types';
+import type { TdlKind, TdlPage, TdlPreview } from './tdl';
 import {
   UserProfile,
   UserRole,
@@ -1030,6 +1031,20 @@ export const api = {
       cache: 'no-store',
     });
     return handleResponse(res);
+  },
+
+  async getTdl(kind: TdlKind, siteId: string, page = 1, q = '', signal?: AbortSignal): Promise<TdlPage> {
+    const params = new URLSearchParams({ siteId, page: String(page), q });
+    return handleResponse(await fetch(`${BASE_URL}/tdl/${kind}?${params}`, { headers: getAuthHeader(), cache: 'no-store', signal }));
+  },
+
+  async uploadTdl(kind: TdlKind, action: 'preview' | 'import', file: File, mapping?: Record<string, string>, sourceAsOf?: string): Promise<TdlPreview | { count: number; unmapped: number }> {
+    const body = new FormData(); body.append('file', file);
+    if (mapping) body.append('mapping', JSON.stringify(mapping));
+    if (sourceAsOf) body.append('sourceAsOf', sourceAsOf);
+    const headers = { ...getAuthHeader() } as Record<string, string>;
+    delete headers['Content-Type'];
+    return handleResponse(await fetch(`${BASE_URL}/tdl/${kind}/${action}`, { method: 'POST', headers, body, cache: 'no-store' }));
   },
 
   async reserveLoaner(data: ReserveLoanerInput): Promise<LoanReservation> {
