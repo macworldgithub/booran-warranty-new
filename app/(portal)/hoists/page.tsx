@@ -29,6 +29,23 @@ const CHECKLIST_ITEMS_DEF = [
   { id: 'item_9', title: 'Warning labels and load capacity placards legible' },
 ];
 
+// Every workshop the backend seeds hoists for. The count comes from the live summary.
+const FACILITY_TABS: { id: HoistFacility; label: string; activeClass: string }[] = [
+  { id: 'all', label: 'All', activeClass: 'bg-white text-slate-900 shadow-xs' },
+  { id: 'hyundai_chery', label: 'Hyundai & Chery', activeClass: 'bg-blue-600 text-white shadow-xs' },
+  { id: 'byd_kia', label: 'BYD & Kia', activeClass: 'bg-emerald-700 text-white shadow-xs' },
+  { id: 'southland', label: 'Southland', activeClass: 'bg-slate-900 text-white shadow-xs' },
+  { id: 'cranbourne_hyundai', label: 'Cranbourne Hyundai', activeClass: 'bg-slate-900 text-white shadow-xs' },
+  { id: 'cranbourne_multi', label: 'Cranbourne Multi-brand', activeClass: 'bg-slate-900 text-white shadow-xs' },
+  { id: 'dandenong_nissan', label: 'Dandenong Nissan', activeClass: 'bg-slate-900 text-white shadow-xs' },
+  { id: 'dandenong_gwm', label: 'Dandenong GWM', activeClass: 'bg-slate-900 text-white shadow-xs' },
+  { id: 'frankston_chery', label: 'Frankston Chery', activeClass: 'bg-slate-900 text-white shadow-xs' },
+];
+
+/** Joins only the hoist details a site has actually recorded. */
+const hoistDetails = (...parts: (string | number | null | undefined)[]) =>
+  parts.filter(part => part !== null && part !== undefined && String(part).trim() !== '').join(' · ');
+
 export default function HoistsPage() {
   const { showToast } = useToast();
   const { activeSiteId } = useClerkSite();
@@ -278,36 +295,18 @@ export default function HoistsPage() {
 
         <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl overflow-x-auto">
-            <button
-              onClick={() => setFacilityFilter('all')}
-              className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                facilityFilter === 'all'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              All (23)
-            </button>
-            <button
-              onClick={() => setFacilityFilter('hyundai_chery')}
-              className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                facilityFilter === 'hyundai_chery'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Hyundai & Chery (11)
-            </button>
-            <button
-              onClick={() => setFacilityFilter('byd_kia')}
-              className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                facilityFilter === 'byd_kia'
-                  ? 'bg-emerald-700 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              BYD & Kia (12)
-            </button>
+            {FACILITY_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setFacilityFilter(tab.id)}
+                className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  facilityFilter === tab.id ? tab.activeClass : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+                {facilityFilter === tab.id && summary ? ` (${summary.totalHoists})` : ''}
+              </button>
+            ))}
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
@@ -403,15 +402,19 @@ export default function HoistsPage() {
                   </div>
 
                   <div className="p-5 space-y-3.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-500 font-medium">Type & Capacity:</span>
-                      <span className="font-bold text-slate-800">{hoist.type}</span>
-                    </div>
+                    {hoistDetails(hoist.type, hoist.capacityKg ? `${hoist.capacityKg} kg` : '') && (
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-slate-500 font-medium">Type & Capacity:</span>
+                        <span className="font-bold text-slate-800">{hoistDetails(hoist.type, hoist.capacityKg ? `${hoist.capacityKg} kg` : '')}</span>
+                      </div>
+                    )}
 
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-500 font-medium">Brand Alignment:</span>
-                      <span className="font-bold text-slate-800">{hoist.brand}</span>
-                    </div>
+                    {hoist.brand?.trim() && (
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-slate-500 font-medium">Brand Alignment:</span>
+                        <span className="font-bold text-slate-800">{hoist.brand}</span>
+                      </div>
+                    )}
 
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
                       <div>
@@ -483,7 +486,7 @@ export default function HoistsPage() {
               <div>
                 <h3 className="text-lg font-black">{selectedHoist.name} — Inspection Audit Trail</h3>
                 <p className="text-xs text-slate-300 font-medium">
-                  {selectedHoist.facilityName} · {selectedHoist.brand} ({selectedHoist.type})
+                  {hoistDetails(selectedHoist.facilityName, selectedHoist.brand, selectedHoist.type)}
                 </p>
               </div>
               <button
@@ -566,7 +569,7 @@ export default function HoistsPage() {
               <div>
                 <h3 className="text-lg font-black">Pre-Shift Hoist Checklist — {inspectHoist.name}</h3>
                 <p className="text-xs text-slate-300 font-medium">
-                  {inspectHoist.facilityName} · {inspectHoist.type} ({inspectHoist.capacityKg} kg)
+                  {hoistDetails(inspectHoist.facilityName, inspectHoist.type, inspectHoist.capacityKg ? `${inspectHoist.capacityKg} kg` : '')}
                 </p>
               </div>
               <button

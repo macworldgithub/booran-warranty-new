@@ -492,7 +492,10 @@ export interface LoanAgreementKpis {
 
 
 export type HoistStatus = 'OPERATIONAL' | 'FAULT_IDENTIFIED' | 'OUT_OF_SERVICE';
-export type HoistFacility = 'hyundai_chery' | 'byd_kia' | 'general' | 'all';
+export type HoistFacilityId =
+  | 'hyundai_chery' | 'byd_kia' | 'southland' | 'dandenong_gwm' | 'dandenong_nissan'
+  | 'cranbourne_hyundai' | 'cranbourne_multi' | 'frankston_chery' | 'general';
+export type HoistFacility = HoistFacilityId | 'all';
 export type InspectionStatus = 'PASS' | 'FAULT_IDENTIFIED' | 'TAGGED_OUT';
 export type ChecklistItemStatus = 'PASS' | 'FAULT' | 'NA';
 export type FaultSeverity = 'NONE' | 'MINOR' | 'MODERATE' | 'CRITICAL';
@@ -501,11 +504,14 @@ export interface Hoist {
   id: string;
   hoistNumber: number;
   name: string;
-  facility: 'hyundai_chery' | 'byd_kia' | 'general';
+  facility: HoistFacilityId;
   facilityName: string;
   siteId: string;
+  /** Every site sharing this workshop (e.g. all four Southland rooftops). */
+  siteIds?: string[];
+  /** Empty until a site records it; screens hide empty details instead of showing a placeholder. */
   brand: string;
-  capacityKg: number;
+  capacityKg: number | null;
   type: string;
   status: HoistStatus;
   lastInspectionDate?: string;
@@ -531,7 +537,7 @@ export interface HoistInspection {
   id: string;
   hoistId: string;
   hoistNumber: number;
-  facility: 'hyundai_chery' | 'byd_kia' | 'general';
+  facility: HoistFacilityId;
   siteId: string;
   inspectorId: string;
   inspectorName: string;
