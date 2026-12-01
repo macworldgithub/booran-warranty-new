@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, Database, Upload } from 'lucide-react';
 import { api } from '@/lib/api';
 import { TDL_DATASETS, TdlKind, TdlPage, TdlPreview } from '@/lib/tdl';
 
@@ -66,9 +67,29 @@ export function TdlRecordsPanel({ siteId, isAdmin, permissionKey }: { siteId: st
   }
   const visible = currentResult?.data;
   const button = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-50';
-  return <section className="my-5 rounded-xl border border-slate-200 bg-white p-4" aria-label="TDL loan records">
-    <button type="button" onClick={() => { setOpen(v => !v); setReload(v => v + 1); }} aria-expanded={open} className="text-left font-bold text-slate-900">{open ? 'Hide' : 'Show'} TDL loan records</button>
-    {open && <div className="mt-4 space-y-4">
+  const notImported = !!visible && !visible.sourceAsOf;
+  return <section className="my-5 rounded-xl border border-slate-200 bg-white" aria-label="TDL loan records">
+    {/* The whole header is the toggle, styled so it reads as something to open. */}
+    <button
+      type="button"
+      onClick={() => { setOpen(v => !v); setReload(v => v + 1); }}
+      aria-expanded={open}
+      aria-controls="tdl-records-body"
+      className="flex w-full cursor-pointer items-center justify-between gap-4 rounded-xl p-4 text-left transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+    >
+      <span className="flex items-start gap-3">
+        <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700"><Database className="h-5 w-5" aria-hidden /></span>
+        <span>
+          <span className="block font-bold text-slate-900">TDL loan records</span>
+          <span className="block text-sm text-slate-500">Loan history, loan fleet, cars out and future bookings imported from TDL.</span>
+        </span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800">
+        {open ? 'Hide records' : 'View records'}
+        <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+      </span>
+    </button>
+    {open && <div id="tdl-records-body" className="space-y-4 border-t border-slate-200 p-4">
       <p className="text-sm text-slate-600">Imported TDL snapshots. Cars out and bookings reflect the export date. The recent-use list is a fleet estimate. Signed loan agreements remain separate.</p>
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm">Dataset<select aria-label="TDL dataset" className="ml-2 rounded border p-2" value={kind} onChange={e => {
@@ -81,8 +102,14 @@ export function TdlRecordsPanel({ siteId, isAdmin, permissionKey }: { siteId: st
         </form>
         <button className={button} type="button" disabled={loading} onClick={() => { setUploadError(''); setReload(v => v + 1); }}>Refresh records</button>
       </div>
-      {isAdmin && <details className="rounded border border-slate-200 p-3">
-        <summary className="cursor-pointer font-semibold">Import or replace this dataset</summary>
+      {notImported && <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        <p className="font-semibold">No TDL data has been imported for “{TDL_DATASETS.find(([value]) => value === kind)?.[1]}” yet.</p>
+        <p className="mt-1">{isAdmin
+          ? 'Choose the matching CSV below, click Preview CSV, map each TDL department to a site, then Import verified dataset.'
+          : 'An administrator needs to import the TDL export before records appear here.'}</p>
+      </div>}
+      {isAdmin && <details key={`${kind}:${notImported}`} open={notImported} className="rounded-lg border border-slate-200 p-3">
+        <summary className="flex cursor-pointer items-center gap-2 font-semibold"><Upload className="h-4 w-4" aria-hidden />Import or replace this dataset</summary>
         <p className="my-2 text-sm text-slate-600">Preview the CSV, verify every department mapping, then import. Unassigned departments stay admin-only. Re-importing replaces this dataset without duplicating records.</p>
         <div className="flex flex-wrap items-center gap-3">
           <input ref={fileInput} aria-label="TDL CSV file" type="file" accept=".csv,text/csv" disabled={uploading} onChange={e => { uploadVersion.current++; setFile(e.target.files?.[0] || null); setPreview(null); setNotice(''); }} />
@@ -103,7 +130,7 @@ export function TdlRecordsPanel({ siteId, isAdmin, permissionKey }: { siteId: st
       {notice && <p role="status" className="text-sm text-green-800">{notice}</p>}
       {error && <p role="alert" className="text-sm text-red-700">{error} <button type="button" className="underline" onClick={() => { setUploadError(''); setReload(v => v + 1); }}>Retry records</button></p>}
       {loading && <p role="status">Loading TDL records…</p>}
-      {visible && <>
+      {visible && !notImported && <>
         <p className="text-sm text-slate-600">{visible.total.toLocaleString()} matching records · Export date: {visible.sourceAsOf || 'No dataset imported'}{isAdmin && visible.sourceTotal !== undefined ? ` · Source total: ${visible.sourceTotal.toLocaleString()} · Admin-only unmapped: ${visible.unmapped || 0}` : ''}</p>
         <div className="max-h-[32rem] overflow-auto rounded border">
           <table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-100"><tr>{visible.columns.map(c => <th key={c} className="whitespace-nowrap p-3">{c.replaceAll('_', ' ')}</th>)}</tr></thead>
