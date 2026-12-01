@@ -734,7 +734,7 @@ export default function CaseDetailPage() {
             )}
 
             {/* Technician Workshop Control - Submit to clerk when ready */}
-            {userRole === 'TECHNICIAN' && (caseData.status === 'Draft' || caseData.status === 'Flagged') && (
+            {userRole === 'TECHNICIAN' && (caseData.status === 'Draft' || caseData.status === 'Uploading' || caseData.status === 'Flagged') && (
               <button
                 onClick={handleSubmitFromWorkshop}
                 disabled={hasUnresolvedFlags}

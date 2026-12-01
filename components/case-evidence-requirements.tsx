@@ -27,7 +27,15 @@ export function CaseEvidenceRequirements({ caseData, userRole, onUpdated, onUplo
     setSubmissionType(caseData.submissionType || 'CLAIM');
     setConcernType(caseData.concernType || (caseData.noiseFault ? 'OPERATIONAL' : 'VISUAL'));
     setCausalPartNumber(caseData.causalPartNumber || '');
-    api.getEvidenceRequirements(caseData.id).then(value => { if (active) setRequirements(value); }).catch(err => { if (active) setError(err.message || 'Could not load evidence requirements.'); });
+    api.getEvidenceRequirements(caseData.id).then(value => {
+      if (!active) return;
+      setRequirements(value);
+      if (caseData.status === 'Uploading' && value.missingRules.length === 0) {
+        api.getCase(caseData.id).then(updated => {
+          if (active && updated.status !== caseData.status) onUpdated(updated);
+        }).catch(() => {});
+      }
+    }).catch(err => { if (active) setError(err.message || 'Could not load evidence requirements.'); });
     return () => { active = false; };
   }, [caseData]);
 
