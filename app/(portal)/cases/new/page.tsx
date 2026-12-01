@@ -41,7 +41,12 @@ export default function NewCaseWizard() {
   const [powertrain, setPowertrain] = useState<'EV' | 'Hybrid' | 'PHEV' | 'ICE'>('EV');
   const [technicianName, setTechnicianName] = useState('');
   const [concernTitle, setConcernTitle] = useState('');
-  const [faultCategory, setFaultCategory] = useState<FaultCategory>('Battery and high-voltage (HV) components');
+  const [causeNote, setCauseNote] = useState('');
+  const [correctionNote, setCorrectionNote] = useState('');
+  const [vinPhotoFile, setVinPhotoFile] = useState<File | null>(null);
+  const [vinPhotoAnalyzing, setVinPhotoAnalyzing] = useState(false);
+  const [vinPhotoStatus, setVinPhotoStatus] = useState('');
+  const [faultCategory, setFaultCategory] = useState<FaultCategory>('Engine / Performance');
   const [partReplaced, setPartReplaced] = useState(false);
   const [submissionType, setSubmissionType] = useState<'CLAIM' | 'PWA'>('CLAIM');
   const [concernType, setConcernType] = useState<'VISUAL' | 'OPERATIONAL' | 'BOTH'>('VISUAL');
@@ -228,6 +233,37 @@ export default function NewCaseWizard() {
     }
   }
 
+  async function handleVinPhotoUpload(file: File) {
+    setVinPhotoFile(file);
+    setVinPhotoAnalyzing(true);
+    setVinPhotoStatus('Reading VIN from VIN plate photo with AI…');
+    try {
+      const analysis = await api.analyzeEvidenceAi(file, 'vin_photo');
+      const extractedVin = (analysis?.original?.vin || '').toUpperCase().replace(/[^A-HJ-NPR-Z0-9]/g, '');
+      if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(extractedVin)) {
+        setVinPhotoStatus('Photo attached, but no full 17-character VIN was detected. Use registration search or enter VIN manually.');
+        return;
+      }
+      setVin(extractedVin);
+      setVinPhotoStatus(`VIN ${extractedVin} detected. Populating Year, Make & Model…`);
+      try {
+        const decoded = await api.decodeVin(extractedVin);
+        setMake(decoded.make || '');
+        setModel(decoded.model || '');
+        setYear(decoded.year ?? '');
+        if (decoded.powertrain) setPowertrain(decoded.powertrain);
+        setVinPhotoStatus(`Populated ${decoded.year || ''} ${decoded.make || ''} ${decoded.model || ''} from VIN plate photo.`);
+        showToast(`VIN ${extractedVin} & vehicle details populated from photo`, 'success');
+      } catch {
+        setVinPhotoStatus(`VIN ${extractedVin} populated. Confirm Year, Make & Model below.`);
+      }
+    } catch (err: any) {
+      setVinPhotoStatus(err?.message || 'Automatic AI VIN read unavailable — use registration search or enter VIN manually.');
+    } finally {
+      setVinPhotoAnalyzing(false);
+    }
+  }
+
   async function handleDecodeVin() {
     if (!vin || vin.length !== 17) {
       showToast('VIN must be exactly 17 characters', 'error');
@@ -276,6 +312,11 @@ export default function NewCaseWizard() {
         technicianId: 'tech_' + technicianName.toLowerCase().replace(/[^a-z0-9]/g, '_'),
         technicianName,
         concernTitle,
+        technicianNotes: {
+          concern: concernTitle.trim(),
+          cause: causeNote.trim(),
+          correction: correctionNote.trim(),
+        },
         faultCategory,
         partReplaced,
         noiseFault,
@@ -283,6 +324,14 @@ export default function NewCaseWizard() {
         repairStage, submissionType, concernType, causalPartNumber: causalPartNumber.trim(),
         creatorRole: currentUserRole || undefined,
       });
+
+      if (vinPhotoFile && created?.id) {
+        try {
+          await api.uploadEvidenceFile(created.id, vinPhotoFile, 'vin_photo', 'VIN Plate', vin);
+        } catch {
+          // Case is created; user can re-upload VIN photo on the case page if needed.
+        }
+      }
 
       showToast(`Warranty Case ${created.roNumber} initialized with ${evaluatedRules?.mandatoryCount || 8} mandatory gates!`, 'success');
       router.push(`/cases/${created.id}`);
@@ -421,10 +470,33 @@ export default function NewCaseWizard() {
               Vehicle Identification
             </h3>
 
-            <RegoVinLookup onClear={() => { setVin(''); setMake(''); setModel(''); setYear(''); }} disabled={vinDecoding} resetKey={vin} onBusyChange={setRegoBusy} onFound={vehicle => {
+            <RegoVinLookup onClear={() => { setVin(''); setMake(''); setModel(''); setYear(''); }} disabled={vinDecoding || vinPhotoAnalyzing} resetKey={vin} onBusyChange={setRegoBusy} onFound={vehicle => {
               setVin(vehicle.vin || ''); setMake(vehicle.make || ''); setModel(vehicle.model || ''); setYear(vehicle.year ?? '');
               if (vehicle.powertrain) setPowertrain(vehicle.powertrain);
             }} />
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900">Or scan VIN Plate photo with AI</h4>
+                  <p className="text-xs text-slate-600">Upload a VIN plate photo to read the 17-character VIN and populate Year, Make & Model automatically.</p>
+                </div>
+                <label className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold cursor-pointer">
+                  {vinPhotoAnalyzing ? 'Reading VIN…' : vinPhotoFile ? 'Replace VIN Photo' : 'Upload VIN Plate Photo'}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    disabled={vinPhotoAnalyzing || regoBusy}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void handleVinPhotoUpload(file);
+                    }}
+                  />
+                </label>
+              </div>
+              {vinPhotoStatus && <p className="text-xs text-slate-600">{vinPhotoStatus}</p>}
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
@@ -521,19 +593,33 @@ export default function NewCaseWizard() {
             </h3>
             
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Fault Category (Attachment A)</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Fault Category</label>
               <select
                 value={faultCategory}
                 onChange={(e) => setFaultCategory(e.target.value as FaultCategory)}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:bg-white focus:border-[#E11F26] focus:outline-none transition-all"
               >
-                <option value="Oil leaks or seepage">Oil leaks or seepage</option>
-                <option value="ECU or sensor internal faults">ECU or sensor internal faults</option>
-                <option value="Software updates or program refreshes">Software updates or program refreshes</option>
-                <option value="Battery and high-voltage (HV) components">Battery and high-voltage (HV) components</option>
-                <option value="Charging system faults">Charging system faults</option>
-                <option value="Powertrain, chassis or body component faults">Powertrain, chassis or body component faults</option>
-                <option value="General / other (Tier 1 only)">General / other (Tier 1 only)</option>
+                <option value="Engine / Performance">Engine / Performance</option>
+                <option value="Leaks / Fluids / Exhaust">Leaks / Fluids / Exhaust</option>
+                <option value="Transmission / Driveline / 4WD">Transmission / Driveline / 4WD</option>
+                <option value="Brakes">Brakes</option>
+                <option value="Steering / Suspension / Wheels & Tyres">Steering / Suspension / Wheels & Tyres</option>
+                <option value="Body / Exterior / Interior">Body / Exterior / Interior</option>
+                <option value="Electrical / Battery / Charging">Electrical / Battery / Charging</option>
+                <option value="A/C / Heating / Ventilation">A/C / Heating / Ventilation</option>
+                <option value="Safety / Security / Lighting">Safety / Security / Lighting</option>
+                <option value="Accessories / Controls / Other">Accessories / Controls / Other</option>
+                {brandId === 'brand_byd' && (
+                  <>
+                    <option value="Oil leaks or seepage">Oil leaks or seepage (BYD Annex 2)</option>
+                    <option value="ECU or sensor internal faults">ECU or sensor internal faults (BYD Annex 2)</option>
+                    <option value="Software updates or program refreshes">Software updates or program refreshes (BYD Annex 2)</option>
+                    <option value="Battery and high-voltage (HV) components">Battery and high-voltage (HV) components (BYD Annex 2)</option>
+                    <option value="Charging system faults">Charging system faults (BYD Annex 2)</option>
+                    <option value="Powertrain, chassis or body component faults">Powertrain, chassis or body component faults (BYD Annex 2)</option>
+                    <option value="General / other (Tier 1 only)">General / other (Tier 1 only)</option>
+                  </>
+                )}
               </select>
             </div>
 
@@ -553,16 +639,41 @@ export default function NewCaseWizard() {
               </label>}
             </div>
             {brandId === 'brand_chery' && <p className="text-xs text-slate-600">Odometer Out is optional for PWA and required for the completed claim.</p>}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Technician Stated Concern</label>
-              <textarea
-                rows={2}
-                required
-                value={concernTitle}
-                onChange={(e) => setConcernTitle(e.target.value)}
-                placeholder="Describe customer complaint & workshop findings..."
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#E11F26] focus:outline-none transition-all"
-              />
+            <div className="space-y-3 pt-1">
+              <p className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">Technician Notes — Three C&apos;s</p>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Concern *</label>
+                <textarea
+                  rows={2}
+                  required
+                  value={concernTitle}
+                  onChange={(e) => setConcernTitle(e.target.value)}
+                  placeholder="Describe customer complaint & symptom..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#E11F26] focus:outline-none transition-all"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Cause</label>
+                  <textarea
+                    rows={2}
+                    value={causeNote}
+                    onChange={(e) => setCauseNote(e.target.value)}
+                    placeholder="Root cause identified during diagnosis..."
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#E11F26] focus:outline-none transition-all"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Correction</label>
+                  <textarea
+                    rows={2}
+                    value={correctionNote}
+                    onChange={(e) => setCorrectionNote(e.target.value)}
+                    placeholder="Repair action and verification..."
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#E11F26] focus:outline-none transition-all"
+                  />
+                </div>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">

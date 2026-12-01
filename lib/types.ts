@@ -20,7 +20,23 @@ export type FaultCategory =
   | 'Battery and high-voltage (HV) components'
   | 'Charging system faults'
   | 'Powertrain, chassis or body component faults'
-  | 'General / other (Tier 1 only)';
+  | 'General / other (Tier 1 only)'
+  | 'Engine / Performance'
+  | 'Leaks / Fluids / Exhaust'
+  | 'Transmission / Driveline / 4WD'
+  | 'Brakes'
+  | 'Steering / Suspension / Wheels & Tyres'
+  | 'Body / Exterior / Interior'
+  | 'Electrical / Battery / Charging'
+  | 'A/C / Heating / Ventilation'
+  | 'Safety / Security / Lighting'
+  | 'Accessories / Controls / Other';
+
+export interface TechnicianNotesThreeCs {
+  concern?: string;
+  cause?: string;
+  correction?: string;
+}
 
 export type FlagReasonCode =
   | 'MISSING_SHOT'
@@ -228,6 +244,7 @@ export interface WarrantyCase {
   flags?: FlagItem[];
   flagHistory?: FlagItem[];
   clerkNotes?: string[];
+  technicianNotes?: TechnicianNotesThreeCs;
   checklist?: ChecklistItem[];
   checklistSummary?: ChecklistSummary;
 }

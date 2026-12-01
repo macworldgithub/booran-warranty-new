@@ -698,6 +698,7 @@ export const api = {
     submissionType?: 'CLAIM' | 'PWA';
     concernType?: 'VISUAL' | 'OPERATIONAL' | 'BOTH';
     causalPartNumber?: string;
+    technicianNotes?: { concern?: string; cause?: string; correction?: string };
   }): Promise<WarrantyCase> {
     const res = await fetch(`${BASE_URL}/warranty-cases`, {
       method: "POST",
@@ -734,8 +735,25 @@ export const api = {
     return handleResponse(res);
   },
 
-  async updateCaseEvidenceDetails(caseId: string, details: Pick<WarrantyCase, 'submissionType' | 'concernType' | 'causalPartNumber'>): Promise<WarrantyCase> {
+  async updateCaseEvidenceDetails(caseId: string, details: Pick<WarrantyCase, 'submissionType' | 'concernType' | 'causalPartNumber' | 'technicianNotes'>): Promise<WarrantyCase> {
     const res = await fetch(`${BASE_URL}/warranty-cases/${caseId}`, { method: 'PATCH', headers: getAuthHeader(), body: JSON.stringify(details) });
+    return handleResponse(res);
+  },
+
+  async analyzeEvidenceAi(file: File, ruleKey: string): Promise<{ id: string; model: string; original: Record<'quality' | 'view' | 'findings' | 'vin' | 'odometer' | 'notes', string>; analyzedAt: string }> {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("ruleKey", ruleKey);
+    const headers: Record<string, string> = {};
+    if (typeof window !== "undefined") {
+      const token = localStorage.getItem("booran_auth_token") || localStorage.getItem("booran_jwt");
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+    }
+    const res = await fetch(`${BASE_URL}/evidence-ai/analyze`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
     return handleResponse(res);
   },
 

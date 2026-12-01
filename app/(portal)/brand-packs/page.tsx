@@ -12,6 +12,16 @@ import { Brand, BrandPack, BrandPackRule, FaultCategory, WarrantyCase } from '..
 import { Package, CheckCircle2, FileEdit, AlertTriangle, Search, Plus, Play, Sparkles, Check, X, ChevronRight, Layers, HelpCircle, ShieldCheck } from 'lucide-react';
 
 const FAULT_CATEGORIES: FaultCategory[] = [
+  'Engine / Performance',
+  'Leaks / Fluids / Exhaust',
+  'Transmission / Driveline / 4WD',
+  'Brakes',
+  'Steering / Suspension / Wheels & Tyres',
+  'Body / Exterior / Interior',
+  'Electrical / Battery / Charging',
+  'A/C / Heating / Ventilation',
+  'Safety / Security / Lighting',
+  'Accessories / Controls / Other',
   'Battery and high-voltage (HV) components',
   'Powertrain, chassis or body component faults',
   'Charging system faults',

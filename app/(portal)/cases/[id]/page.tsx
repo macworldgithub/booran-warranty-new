@@ -242,6 +242,9 @@ export default function CaseDetailPage() {
   // Submit Form
   const [claimNumber, setClaimNumber] = useState('');
   const [clerkNote, setClerkNote] = useState('');
+  const [threeCsOpen, setThreeCsOpen] = useState(false);
+  const [threeCsDraft, setThreeCsDraft] = useState({ concern: '', cause: '', correction: '' });
+  const [savingThreeCs, setSavingThreeCs] = useState(false);
 
   // Retake & Evidence Upload State
   const [retakeModalOpen, setRetakeModalOpen] = useState(false);
@@ -408,6 +411,11 @@ export default function CaseDetailPage() {
       const res = await api.getCase(caseId);
       setCaseData(res);
       if (res.claimNumber) setClaimNumber(res.claimNumber);
+      setThreeCsDraft({
+        concern: res.technicianNotes?.concern || res.concernTitle || '',
+        cause: res.technicianNotes?.cause || '',
+        correction: res.technicianNotes?.correction || '',
+      });
     } catch (err) {
       console.error('Failed to load case:', err);
       showToast('Case not found', 'error');
@@ -896,8 +904,75 @@ export default function CaseDetailPage() {
 
           {/* Fault Category & Concern */}
           <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-2 lg:col-span-2">
-            <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Technician Concern & Scope</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Technician Concern &amp; Scope (Three C&apos;s)</span>
+              {['TECHNICIAN', 'CLERK'].includes(userRole) && !['Submitted', 'Closed', 'Withdrawn'].includes(caseData.status) && (
+                <button
+                  type="button"
+                  onClick={() => setThreeCsOpen((open) => !open)}
+                  className="text-[11px] font-bold text-[#E11F26] hover:underline cursor-pointer"
+                >
+                  {threeCsOpen ? 'Cancel' : 'Edit Three C\'s'}
+                </button>
+              )}
+            </div>
             <p className="text-base font-bold text-slate-900 leading-snug">{caseData.concernTitle}</p>
+            {threeCsOpen ? (
+              <div className="space-y-2 pt-2 border-t border-slate-100">
+                {(['concern', 'cause', 'correction'] as const).map((field) => (
+                  <label key={field} className="block text-[11px] font-bold text-slate-700 capitalize">
+                    {field}
+                    <textarea
+                      rows={2}
+                      value={threeCsDraft[field]}
+                      onChange={(e) => setThreeCsDraft((prev) => ({ ...prev, [field]: e.target.value }))}
+                      className="input-field mt-1 text-xs"
+                    />
+                  </label>
+                ))}
+                <button
+                  type="button"
+                  disabled={savingThreeCs}
+                  onClick={async () => {
+                    setSavingThreeCs(true);
+                    try {
+                      const updated = await api.updateCaseEvidenceDetails(caseData.id, {
+                        technicianNotes: {
+                          concern: threeCsDraft.concern.trim(),
+                          cause: threeCsDraft.cause.trim(),
+                          correction: threeCsDraft.correction.trim(),
+                        },
+                      });
+                      setCaseData(updated);
+                      setThreeCsOpen(false);
+                      showToast('Technician Notes (Three C\'s) saved.', 'success');
+                    } catch (err: any) {
+                      showToast(err?.message || 'Failed to save Technician Notes.', 'error');
+                    } finally {
+                      setSavingThreeCs(false);
+                    }
+                  }}
+                  className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                >
+                  {savingThreeCs ? 'Saving…' : 'Save Three C\'s'}
+                </button>
+              </div>
+            ) : (caseData.technicianNotes?.concern || caseData.technicianNotes?.cause || caseData.technicianNotes?.correction) ? (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-xs">
+                <div className="rounded-lg bg-slate-50 border border-slate-200 p-2">
+                  <span className="block text-[10px] font-bold uppercase text-slate-500">Concern</span>
+                  <span className="text-slate-800">{caseData.technicianNotes?.concern || '—'}</span>
+                </div>
+                <div className="rounded-lg bg-slate-50 border border-slate-200 p-2">
+                  <span className="block text-[10px] font-bold uppercase text-slate-500">Cause</span>
+                  <span className="text-slate-800">{caseData.technicianNotes?.cause || '—'}</span>
+                </div>
+                <div className="rounded-lg bg-slate-50 border border-slate-200 p-2">
+                  <span className="block text-[10px] font-bold uppercase text-slate-500">Correction</span>
+                  <span className="text-slate-800">{caseData.technicianNotes?.correction || '—'}</span>
+                </div>
+              </div>
+            ) : null}
             <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
               <span className="px-2.5 py-0.5 rounded border border-slate-300 bg-white text-slate-800 font-bold font-mono text-[11px]">
                 {caseData.faultCategory}
