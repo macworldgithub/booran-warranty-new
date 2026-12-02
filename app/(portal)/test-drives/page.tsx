@@ -301,10 +301,7 @@ export default function TestDrivesPage() {
               : [];
         setAuthorizedSiteIds(assigned);
 
-        let visibleSites = siteList || [];
-        if (role === 'CLERK') {
-          visibleSites = visibleSites.filter((site) => assigned.includes(site.id));
-        }
+        const visibleSites = siteList.filter(site => site.isActive !== false && (role === 'ADMIN' || assigned.includes(site.id)));
         setSites(visibleSites);
         if (role === 'CLERK') {
           setSelectedSiteId(visibleSites.length === 1 ? visibleSites[0].id : 'all');

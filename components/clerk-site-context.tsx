@@ -24,22 +24,6 @@ function storageKey(userId: string) {
   return `booran_active_site_${userId}`;
 }
 
-function fallbackSite(siteId: string): Site {
-  const name = siteId
-    .replace(/^site_/, '')
-    .split('_')
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
-  return {
-    id: siteId,
-    name,
-    location: '',
-    roPrefix: '',
-    authorizedBrandIds: [],
-    isActive: true,
-  };
-}
-
 export function ClerkSiteProvider({
   user,
   children,
@@ -48,10 +32,10 @@ export function ClerkSiteProvider({
   children: React.ReactNode;
 }) {
   const authorizedSiteIds = useMemo(
-    () => user.authorizedSiteIds?.length ? user.authorizedSiteIds : user.defaultSiteId ? [user.defaultSiteId] : [],
+    () => user.authorizedSiteIds ?? (user.defaultSiteId ? [user.defaultSiteId] : []),
     [user.authorizedSiteIds, user.defaultSiteId],
   );
-  const [assignedSites, setAssignedSites] = useState<Site[]>(() => authorizedSiteIds.map(fallbackSite));
+  const [assignedSites, setAssignedSites] = useState<Site[]>([]);
   const [activeSiteId, setActiveSiteState] = useState(() => {
     if (typeof window === 'undefined' || user.role === 'ADMIN') return ALL_ASSIGNED_SITES;
     const stored = localStorage.getItem(storageKey(user.id));
@@ -61,23 +45,27 @@ export function ClerkSiteProvider({
   });
 
   useEffect(() => {
-    if (user.role === 'ADMIN') return;
-    setAssignedSites(authorizedSiteIds.map(fallbackSite));
     setActiveSiteState(current => current === ALL_ASSIGNED_SITES || authorizedSiteIds.includes(current) ? current : authorizedSiteIds[0] || ALL_ASSIGNED_SITES);
+    let current = true;
     api.getSites()
-      .then((sites) => setAssignedSites(sites.filter((site) => authorizedSiteIds.includes(site.id) && site.isActive !== false)))
-      .catch(() => setAssignedSites(authorizedSiteIds.map(fallbackSite)));
+      .then((sites) => {
+        if (current) setAssignedSites(sites.filter((site) => site.isActive !== false && (user.role === 'ADMIN' || authorizedSiteIds.includes(site.id))));
+      })
+      .catch(() => {
+        if (current) setAssignedSites([]);
+      });
+    return () => { current = false; };
   }, [authorizedSiteIds, user.role]);
 
   const setActiveSiteId = (siteId: string) => {
     if (user.role === 'ADMIN') return;
-    if (siteId !== ALL_ASSIGNED_SITES && !authorizedSiteIds.includes(siteId)) return;
+    if (siteId !== ALL_ASSIGNED_SITES && !assignedSites.some(site => site.id === siteId && authorizedSiteIds.includes(site.id))) return;
     setActiveSiteState(siteId);
     localStorage.setItem(storageKey(user.id), siteId);
   };
 
   return (
-    <ClerkSiteContext.Provider value={{ isClerk: user.role === 'CLERK', activeSiteId, assignedSites, setActiveSiteId }}>
+    <ClerkSiteContext.Provider value={{ isClerk: user.role === 'CLERK', activeSiteId: authorizedSiteIds.includes(activeSiteId) ? activeSiteId : ALL_ASSIGNED_SITES, assignedSites, setActiveSiteId }}>
       {children}
     </ClerkSiteContext.Provider>
   );

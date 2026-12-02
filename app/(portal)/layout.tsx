@@ -56,15 +56,18 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
 
   useEffect(() => {
     let active = true;
-    const authorize = async () => {
-      setLoading(true);
+    let authorized = false;
+    let sequence = 0;
+    const authorize = async (showLoading: boolean) => {
+      const request = ++sequence;
+      if (showLoading) setLoading(true);
       const token = localStorage.getItem('booran_jwt') || localStorage.getItem('booran_auth_token');
       if (!token?.startsWith('session_v1.')) {
         clearStoredSession(); router.replace('/login'); return;
       }
       try {
         const profile = await api.getMe();
-        if (!active) return;
+        if (!active || request !== sequence) return;
         localStorage.setItem('booran_user', JSON.stringify(profile));
         const role = profile.role;
         if (role !== 'ADMIN') {
@@ -76,13 +79,19 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
             router.replace(role === 'CLERK' ? '/dashboard' : '/cases'); return;
           }
         }
+        authorized = true;
         setUser(profile); setLoading(false);
       } catch {
-        if (active) router.replace('/login');
+        if (active && request === sequence && showLoading) router.replace('/login');
       }
     };
-    void authorize();
-    return () => { active = false; };
+    const refresh = () => { if (authorized) void authorize(false); };
+    void authorize(true);
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refresh);
+    };
   }, [pathname, router]);
 
   if (loading) {
@@ -100,7 +109,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
 
   return (
     <ToastProvider>
-      <ClerkSiteProvider user={user}>
+      <ClerkSiteProvider key={JSON.stringify([user.id, user.role, user.authorizedSiteIds, user.defaultSiteId])} user={user}>
         <MobileMenuProvider>
           <PortalLayoutInner user={user}>
             {children}

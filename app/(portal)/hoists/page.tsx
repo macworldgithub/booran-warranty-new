@@ -76,7 +76,7 @@ export default function HoistsPage() {
     try {
       setLoading(true); setHoists([]); setSummary(null);
       const [hoistsData, summaryData] = await Promise.all([
-        api.getHoists(facilityFilter === 'all' ? undefined : facilityFilter, siteId),
+        api.getHoists(undefined, siteId),
         api.getHoistSummary(facilityFilter === 'all' ? undefined : facilityFilter, siteId),
       ]);
       if (sequence !== loadSequence.current) return;
@@ -93,6 +93,10 @@ export default function HoistsPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    setFacilityFilter('all');
+  }, [siteId]);
 
   const filteredHoists = useMemo(() => {
     return hoists.filter((h) => {
@@ -248,7 +252,7 @@ export default function HoistsPage() {
             <div className="min-w-0">
               <p className="text-[10px] sm:text-xs font-bold text-slate-400 tracking-wider uppercase truncate">Total Hoists</p>
               <h3 className="text-xl sm:text-2xl font-black text-slate-900 mt-1">{summary?.totalHoists ?? hoists.length}</h3>
-              <p className="text-[10px] sm:text-[11px] text-slate-500 mt-0.5 truncate">Across 2 workshops</p>
+              <p className="text-[10px] sm:text-[11px] text-slate-500 mt-0.5 truncate">{new Set(hoists.map(hoist => hoist.facility)).size} workshops</p>
             </div>
             <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-black shrink-0">
               <ArrowUpDown className="w-5 h-5" />
@@ -295,7 +299,7 @@ export default function HoistsPage() {
 
         <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl overflow-x-auto">
-            {FACILITY_TABS.map((tab) => (
+            {FACILITY_TABS.filter(tab => tab.id === 'all' || hoists.some(hoist => hoist.facility === tab.id)).map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setFacilityFilter(tab.id)}

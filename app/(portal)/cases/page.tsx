@@ -22,7 +22,7 @@ import { WarrantyCase, CaseStatus, PaginationMeta } from '../../../lib/types';
 import { ALL_ASSIGNED_SITES, useClerkSite } from '../../../components/clerk-site-context';
 
 export default function CasesPage() {
-  const { activeSiteId, setActiveSiteId } = useClerkSite();
+  const { activeSiteId, assignedSites, setActiveSiteId } = useClerkSite();
   const searchParams = useSearchParams();
   const [cases, setCases] = useState<WarrantyCase[]>([]);
   const [loading, setLoading] = useState(true);
@@ -47,7 +47,6 @@ export default function CasesPage() {
   const [userRole, setUserRole] = useState<string>('');
   const [userId, setUserId] = useState<string>('');
   const [userName, setUserName] = useState<string>('');
-  const [authorizedSiteIds, setAuthorizedSiteIds] = useState<string[]>([]);
   const [initializedFromUrl, setInitializedFromUrl] = useState(false);
 
   // Read URL params on mount (deep-link from dashboard or brand packs)
@@ -60,7 +59,6 @@ export default function CasesPage() {
           setUserRole(user.role || '');
           setUserId(user.id || '');
           setUserName(user.name || '');
-          setAuthorizedSiteIds(Array.isArray(user.authorizedSiteIds) ? user.authorizedSiteIds : []);
         } catch {
           // ignore
         }
@@ -310,6 +308,7 @@ export default function CasesPage() {
                 </select>
 
                 <select
+                  aria-label="Filter cases by rooftop"
                   value={siteFilter}
                   onChange={(e) => {
                     setSiteFilter(e.target.value);
@@ -320,16 +319,9 @@ export default function CasesPage() {
                   className="input-field text-xs flex-1 sm:w-44 py-2"
                 >
                   <option value="ALL">{userRole === 'CLERK' ? 'All Assigned Sites' : 'All Rooftops'}</option>
-                  {[
-                    { id: 'site_cranbourne_byd', name: 'Cranbourne BYD' },
-                    { id: 'site_dandenong_multi', name: 'Dandenong Multi' },
-                    { id: 'site_cheltenham_mg', name: 'Cheltenham MG' },
-                    { id: 'site_berwick_toyota_ford', name: 'Berwick' },
-                  ]
-                    .filter((site) => userRole !== 'CLERK' || authorizedSiteIds.includes(site.id))
-                    .map((site) => (
-                      <option key={site.id} value={site.id}>{site.name}</option>
-                    ))}
+                  {assignedSites.map((site) => (
+                    <option key={site.id} value={site.id}>{site.name}</option>
+                  ))}
                 </select>
               </div>
             </div>

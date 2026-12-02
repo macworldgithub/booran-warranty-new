@@ -167,7 +167,7 @@ export default function UsersPage() {
   const openEditModal = (user: UserProfile) => {
     setDealershipSearch('');
     setEditingUser(user);
-    const assigned = user.authorizedSiteIds?.length ? user.authorizedSiteIds : [user.defaultSiteId];
+    const assigned = user.authorizedSiteIds ?? [user.defaultSiteId];
     const activeAssigned = assigned.filter((id) => activeSites.some((site) => site.id === id));
     setFormData({
       name: user.name,

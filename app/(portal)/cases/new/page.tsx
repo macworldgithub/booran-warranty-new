@@ -9,13 +9,6 @@ import { useToast } from '../../../../components/toast';
 import { api } from '../../../../lib/api';
 import { FaultCategory, Site, Brand } from '../../../../lib/types';
 
-function readAuthorizedSiteIds(user: { authorizedSiteIds?: unknown; authorizedSitesId?: unknown }): string[] {
-  const siteIds = Array.isArray(user.authorizedSiteIds)
-    ? user.authorizedSiteIds
-    : user.authorizedSitesId;
-  return Array.isArray(siteIds) ? siteIds.filter((siteId): siteId is string => typeof siteId === 'string') : [];
-}
-
 export default function NewCaseWizard() {
   const router = useRouter();
   const { showToast } = useToast();
@@ -61,75 +54,23 @@ export default function NewCaseWizard() {
   const [evaluatedRules, setEvaluatedRules] = useState<any>(null);
 
   useEffect(() => {
-    let initialUserSiteId = '';
-    let initialUserRole: string | null = null;
-    let initialAuthorizedSiteIds: string[] = [];
-    if (typeof window !== 'undefined') {
-      const storedUsers: Record<string, unknown>[] = [];
-      for (const userStr of [localStorage.getItem('booran_user_profile'), localStorage.getItem('booran_user')]) {
-        if (!userStr) continue;
-        try {
-          const user = JSON.parse(userStr);
-          if (user && typeof user === 'object') storedUsers.push(user);
-        } catch {
-          // ignore
-        }
-      }
-
-      const storedUser = storedUsers.find((user) => readAuthorizedSiteIds(user).length > 0) || storedUsers[0];
-      if (storedUser) {
-        initialUserRole = typeof storedUser.role === 'string' ? storedUser.role : '';
-        setCurrentUserRole(initialUserRole);
-        if (typeof storedUser.name === 'string') setTechnicianName(storedUser.name);
-        if (typeof storedUser.defaultSiteId === 'string') {
-          setSiteId(storedUser.defaultSiteId);
-          initialUserSiteId = storedUser.defaultSiteId;
-        }
-        initialAuthorizedSiteIds = readAuthorizedSiteIds(storedUser);
-        if (initialAuthorizedSiteIds.length > 0) {
-          setAuthorizedSiteIds(initialAuthorizedSiteIds);
-        }
-      }
-      setRoleChecked(true);
-    }
-
+    let current = true;
     async function init() {
       try {
-        const [sitesRes, brandsRes, meRes] = await Promise.all([
+        const [sitesRes, brandsRes, me] = await Promise.all([
           api.getSites(),
           api.getBrands(),
-          api.getMe().catch(() => null),
+          api.getMe(),
         ]);
-        setSites(sitesRes);
+        if (!current) return;
+        const assigned = me.authorizedSiteIds ?? (me.defaultSiteId ? [me.defaultSiteId] : []);
+        const validSites = sitesRes.filter(site => site.isActive !== false && (me.role === 'ADMIN' || assigned.includes(site.id)));
+        setSites(validSites);
         setBrands(brandsRes);
-        
-        let activeRole = initialUserRole;
-        let activeAuthorizedSiteIds = initialAuthorizedSiteIds;
-        let preferredSiteId = initialUserSiteId || siteId;
-
-        if (meRes) {
-          if (meRes.role) {
-            setCurrentUserRole(meRes.role);
-            activeRole = meRes.role;
-          }
-          if (meRes.name) setTechnicianName(meRes.name);
-          const meAuthorizedSiteIds = readAuthorizedSiteIds(meRes);
-          if (meAuthorizedSiteIds.length > 0) {
-            setAuthorizedSiteIds(meAuthorizedSiteIds);
-            activeAuthorizedSiteIds = meAuthorizedSiteIds;
-          }
-          if (meRes.defaultSiteId) {
-            preferredSiteId = meRes.defaultSiteId;
-          }
-        }
-
-        // When user is a technician, restrict available sites strictly to authorizedSiteIds
-        const filteredSites = activeRole === 'TECHNICIAN'
-          ? sitesRes.filter((s) => activeAuthorizedSiteIds.includes(s.id))
-          : sitesRes;
-
-        const validSites = filteredSites;
-
+        setCurrentUserRole(me.role);
+        setAuthorizedSiteIds(assigned);
+        setTechnicianName(me.name);
+        const preferredSiteId = me.defaultSiteId;
         let initialSiteId = preferredSiteId;
         if (!initialSiteId || !validSites.some((s) => s.id === initialSiteId)) {
           initialSiteId = validSites[0]?.id || '';
@@ -148,19 +89,15 @@ export default function NewCaseWizard() {
         }
       } catch (err) {
         console.error('Failed to load sites/brands:', err);
+      } finally {
+        if (current) setRoleChecked(true);
       }
     }
-    init();
+    void init();
+    return () => { current = false; };
   }, []);
 
-  // Filtered sites: when user is a technician, restrict strictly to their authorizedSiteIds
-  const availableSites = useMemo(() => {
-    if (currentUserRole === 'TECHNICIAN') {
-      return sites.filter((s) => authorizedSiteIds.includes(s.id));
-    }
-    return sites;
-  }, [sites, currentUserRole, authorizedSiteIds]);
-
+  const availableSites = sites;
   // Ensure selected siteId is valid within availableSites
   useEffect(() => {
     if (availableSites.length > 0) {
@@ -300,7 +237,7 @@ export default function NewCaseWizard() {
 
     try {
       const created = await api.createCase({
-        siteId: siteId || (availableSites[0]?.id || 'site_cranbourne_byd'),
+        siteId,
         brandId: brandId || (availableBrands[0]?.id || 'brand_byd'),
         roNumber,
         vin,

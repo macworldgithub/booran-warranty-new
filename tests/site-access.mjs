@@ -22,7 +22,7 @@ try {
   const sites = ['a', 'b', 'c'].map(id => ({ id: 'site-' + id, name: 'Site ' + id.toUpperCase(), isActive: true, authorizedBrandIds: [], location: id, roPrefix: id }));
   let user = { id: 'site-clerk', name: 'Site Clerk', email: 'clerk@example.test', role: 'CLERK', defaultSiteId: 'site-a', authorizedSiteIds: ['site-a', 'site-b'] };
   let editedUser = { id: 'tech', name: 'Site Technician', email: 'tech@example.test', role: 'TECHNICIAN', defaultSiteId: 'site-a', authorizedSiteIds: ['site-a', 'site-b'] };
-  const hoists = sites.map((site, i) => ({ id: 'hoist-' + site.id, siteId: site.id, name: 'Bay ' + site.name, facility: 'southland', facilityName: 'Workshop', hoistNumber: i + 1, status: 'OPERATIONAL', capacityKg: 3000, type: 'Two post', isActive: true }));
+  const hoists = sites.map((site, i) => ({ id: 'hoist-' + site.id, siteId: site.id, name: 'Bay ' + site.name, facility: ['southland', 'dandenong_gwm', 'frankston_chery'][i], facilityName: 'Workshop', hoistNumber: i + 1, status: 'OPERATIONAL', capacityKg: 3000, type: 'Two post', isActive: true }));
   const calls = []; let saved;
   await page.route('**/api/v1/**', async route => {
     const request = route.request(); const parsed = new URL(request.url()); const path = parsed.pathname.replace('/api/v1', '');
@@ -32,7 +32,7 @@ try {
     const visible = hoists.filter(hoist => allowed.some(site => site.id === hoist.siteId) && (!parsed.searchParams.has('siteId') || hoist.siteId === parsed.searchParams.get('siteId')));
     let json = [];
     if (path === '/auth/me') json = user;
-    else if (path === '/sites') json = allowed;
+    else if (path === '/sites') json = sites; // Exercise client filtering with an overbroad directory response.
     else if (path === '/hoists') json = visible;
     else if (path === '/hoists/summary') json = { totalHoists: visible.length, pendingToday: visible.length, inspectedToday: 0, operational: visible.length, faultIdentified: 0, outOfService: 0, todayDate: '2026-12-01' };
     else if (path === '/auth/users') json = [editedUser];
@@ -46,10 +46,13 @@ try {
   await expect(page.getByRole('heading', { name: 'Bay Site A', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Bay Site B', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Bay Site C', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Frankston Chery', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Dandenong GWM', exact: true })).toBeVisible();
   expect(await page.getByLabel('Switch active rooftop').locator('option').allTextContents()).not.toContain('Site C');
   await page.getByLabel('Switch active rooftop').selectOption('site-a');
   await expect(page.getByRole('heading', { name: 'Bay Site B', exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Bay Site A', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Dandenong GWM', exact: true })).toHaveCount(0);
   expect(calls.some(call => call.path === '/hoists/summary' && call.siteId === 'site-a')).toBe(true);
   console.log('PASS: Clerk sees assigned hoists only; active site scopes both bays and totals.');
   await page.evaluate(() => { localStorage.setItem('booran_active_site_site-clerk', 'site-c'); localStorage.setItem('booran_user', JSON.stringify({ id: 'site-clerk', role: 'ADMIN', authorizedSiteIds: ['site-c'] })); });
@@ -59,6 +62,15 @@ try {
   expect(calls.some(call => call.path === '/hoists' && call.siteId === 'site-c')).toBe(false);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('booran_user')).role)).toBe('CLERK');
   console.log('PASS: Forged stored role and unauthorized saved site selection are discarded.');
+  await page.goto(`${url}/cases`);
+  const caseRooftops = page.getByLabel('Filter cases by rooftop').locator('option');
+  await expect(caseRooftops).toHaveText(['All Assigned Sites', 'Site A', 'Site B']);
+  await page.goto(`${url}/hoists`);
+  await expect(page.getByRole('heading', { name: 'Bay Site A', exact: true })).toBeVisible();
+  user = { ...user, authorizedSiteIds: [] }; // Deliberately retain the stale default.
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByRole('heading', { name: 'Bay Site A', exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Switch active rooftop')).toHaveCount(0);
   user = { ...user, role: 'ADMIN' };
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Bay Site C', exact: true })).toBeVisible();

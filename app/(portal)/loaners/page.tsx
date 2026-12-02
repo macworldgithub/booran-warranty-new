@@ -32,14 +32,6 @@ import { ALL_ASSIGNED_SITES, useClerkSite } from '@/components/clerk-site-contex
 
 type RooftopOption = { label: string; siteId: string; fullName: string };
 
-const FALLBACK_ROOFTOPS: RooftopOption[] = [
-  { label: 'All Rooftops', siteId: 'all', fullName: 'All Rooftops & Dealerships' },
-  { label: 'Cranbourne', siteId: 'site_cranbourne_byd', fullName: 'Booran BYD Cranbourne' },
-  { label: 'Dandenong', siteId: 'site_dandenong_multi', fullName: 'Booran Dandenong Multi-Franchise' },
-  { label: 'Berwick', siteId: 'site_berwick_toyota_ford', fullName: 'Booran Toyota / Ford Berwick' },
-  { label: 'Cheltenham', siteId: 'site_cheltenham_mg', fullName: 'Booran MG & Chery Cheltenham' },
-];
-
 function getDynamicLoanCategory(
   status?: string,
   dueBackDateTime?: string
@@ -117,7 +109,7 @@ export default function LoanersPage() {
   const [selectedSiteId, setSelectedSiteId] = useState('all');
   const [userRole, setUserRole] = useState<string>('');
   const [sessionReady, setSessionReady] = useState(false);
-  const [rooftops, setRooftops] = useState<RooftopOption[]>(FALLBACK_ROOFTOPS);
+  const [rooftops, setRooftops] = useState<RooftopOption[]>([]);
   const [technicianSiteId, setTechnicianSiteId] = useState<string>('');
   const [technicianSiteName, setTechnicianSiteName] = useState<string>('');
   const [authorizedSiteIds, setAuthorizedSiteIds] = useState<string[]>([]);
@@ -150,51 +142,30 @@ export default function LoanersPage() {
         ]);
         if (cancelled) return;
 
-        const stored = (() => {
-          try {
-            const raw = localStorage.getItem('booran_user') || localStorage.getItem('booran_user_profile');
-            return raw ? JSON.parse(raw) : {};
-          } catch {
-            return {};
-          }
-        })();
-        const role = String(me?.role || stored.role || '').toUpperCase();
+        if (!me) return;
+        const role = me.role.toUpperCase();
         if (role === 'TECHNICIAN') {
           router.replace('/cases');
           return;
         }
 
-        const profile = me || stored;
-        const rawAssigned = Array.isArray(profile.authorizedSiteIds) && profile.authorizedSiteIds.length > 0
-          ? profile.authorizedSiteIds
-          : profile.defaultSiteId ? [profile.defaultSiteId] : [];
-
-        const assignedSites: string[] = role === 'ADMIN'
-          ? (siteList || []).map((s: any) => s.id)
-          : rawAssigned;
-
-        const defaultSiteId = profile.defaultSiteId || assignedSites[0] || '';
-        setUserRole(role || me?.role || stored.role || '');
-        setIssuingStaff(me || stored);
+        const allowed = me.authorizedSiteIds ?? (me.defaultSiteId ? [me.defaultSiteId] : []);
+        const scopedSites = siteList.filter(site => site.isActive !== false && (role === 'ADMIN' || allowed.includes(site.id)));
+        const assignedSites = scopedSites.map(site => site.id);
+        const defaultSiteId = assignedSites.includes(me.defaultSiteId) ? me.defaultSiteId : assignedSites[0] || '';
+        setUserRole(role);
+        setIssuingStaff(me);
         setAuthorizedSiteIds(assignedSites);
         setTechnicianSiteId(defaultSiteId);
-
-        const scopedSites = (siteList && siteList.length > 0)
-          ? siteList.filter((site: any) => site.isActive !== false && (role !== 'CLERK' && assignedSites.length === 0 || assignedSites.includes(site.id)))
-          : FALLBACK_ROOFTOPS.filter((r) => r.siteId !== 'all' && (role !== 'CLERK' || assignedSites.includes(r.siteId)));
-
-        const finalScopedSites = role === 'CLERK' ? scopedSites : scopedSites.length > 0
-          ? scopedSites
-          : (siteList && siteList.length > 0 ? siteList : FALLBACK_ROOFTOPS.filter((r) => r.siteId !== 'all'));
 
         const allLabel = role === 'CLERK' ? 'All Assigned Rooftops' : 'All Rooftops';
         const allName = role === 'CLERK' ? 'Assigned Dealership Rooftops' : 'All Rooftops & Dealerships';
         const nextRooftops: RooftopOption[] = [
           { label: allLabel, siteId: 'all', fullName: allName },
-          ...finalScopedSites.map((site: any) => ({
-            label: (site.name || site.label || '').replace(/^Booran\s+/i, ''),
-            siteId: site.id || site.siteId,
-            fullName: site.fullName || site.name || `Booran ${site.label}`,
+          ...scopedSites.map(site => ({
+            label: site.name.replace(/^Booran\s+/i, ''),
+            siteId: site.id,
+            fullName: site.name,
           })),
         ];
         
@@ -204,8 +175,7 @@ export default function LoanersPage() {
 
         if (role === 'CLERK') {
           setSelectedSiteId('all');
-          const firstSite = finalScopedSites[0] as any;
-          setIssueSiteId(assignedSites[0] || defaultSiteId || firstSite?.id || firstSite?.siteId || 'site_cranbourne_byd');
+          setIssueSiteId(defaultSiteId);
         }
       } finally {
         if (!cancelled) setSessionReady(true);
@@ -265,7 +235,7 @@ export default function LoanersPage() {
   const [issueDraft, setIssueDraft] = useState<LoanAgreement | null>(null);
   const [issuingStaff, setIssuingStaff] = useState<UserProfile | null>(null);
   const [issuePurpose, setIssuePurpose] = useState<'SERVICE_LOANER' | 'TEST_DRIVE'>('SERVICE_LOANER');
-  const [issueSiteId, setIssueSiteId] = useState('site_cranbourne_byd');
+  const [issueSiteId, setIssueSiteId] = useState('');
   const fetchData = useCallback(async () => {
     if (!sessionReady || isTechnician) return;
     try {
@@ -277,7 +247,7 @@ export default function LoanersPage() {
         api.getLoanAgreementKpis(siteParam).catch(() => null),
       ]);
       let list = agList || [];
-      if (isClerk && authorizedSiteIds.length > 0) {
+      if (isClerk) {
         list = list.filter((agreement) => authorizedSiteIds.includes(agreement.siteId));
       }
       setAgreements(list);
@@ -307,7 +277,7 @@ export default function LoanersPage() {
   // Filtered agreements
   const filteredAgreements = agreements.filter((ag) => {
     const effectiveSite = selectedSiteId;
-    if (isClerk && authorizedSiteIds.length > 0 && !authorizedSiteIds.includes(ag.siteId)) {
+    if (isClerk && !authorizedSiteIds.includes(ag.siteId)) {
       return false;
     }
     if (effectiveSite !== 'all' && ag.siteId !== effectiveSite) {
