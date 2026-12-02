@@ -238,7 +238,7 @@ export default function LoanersPage() {
   const [returnExcessAmount, setReturnExcessAmount] = useState('2500');
   const [returnHasCleaning, setReturnHasCleaning] = useState(false);
   const [returnCleaningFee, setReturnCleaningFee] = useState('120.00');
-  const [returnDepositHeld, setReturnDepositHeld] = useState('500');
+  const [returnDepositHeld, setReturnDepositHeld] = useState('0');
   const [returnNotes, setReturnNotes] = useState('');
   const [submittingReturn, setSubmittingReturn] = useState(false);
 
@@ -1076,7 +1076,7 @@ export default function LoanersPage() {
                             const totalIncurred = ag.inbound?.totalChargesDue !== undefined && ag.inbound.totalChargesDue > 0
                               ? ag.inbound.totalChargesDue
                               : Number((excessKmCharge + fuelCharge + damageCharge + incidentExcess + cleaningFee).toFixed(2));
-                            const depositHeld = ag.inbound?.securityDepositHeld ?? ag.securityDepositHeld ?? 500;
+                            const depositHeld = ag.inbound?.securityDepositHeld ?? ag.securityDepositHeld ?? 0;
                             const netDue = ag.inbound?.netAmountDue !== undefined
                               ? ag.inbound.netAmountDue
                               : Math.max(0, Number((totalIncurred - depositHeld).toFixed(2)));
@@ -1167,7 +1167,7 @@ export default function LoanersPage() {
                                   setReturnExcessAmount('2500');
                                   setReturnHasCleaning(false);
                                   setReturnCleaningFee('120.00');
-                                  setReturnDepositHeld(String(ag.securityDepositHeld ?? 500));
+                                  setReturnDepositHeld(String(ag.securityDepositHeld ?? 0));
                                   setReturnNotes('');
                                 }}
                                 className="px-2.5 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-all flex items-center gap-1 shadow-2xs cursor-pointer"
@@ -1601,31 +1601,6 @@ export default function LoanersPage() {
                   )}
                 </div>
 
-                {/* 4. Security Deposit / Pre-auth Held */}
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                        Security Deposit / Pre-Auth Held ($)
-                      </h4>
-                      <p className="text-[11px] text-slate-500">
-                        Subtracted from charges at return to calculate net amount due or refund
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-slate-500">$</span>
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={returnDepositHeld}
-                        onChange={(e) => setReturnDepositHeld(e.target.value)}
-                        className="w-24 px-2 py-1 text-xs text-right font-bold border border-slate-300 rounded bg-white text-slate-900 focus:ring-1 focus:ring-emerald-500 outline-hidden"
-                        placeholder="500.00"
-                      />
-                    </div>
-                  </div>
-                </div>
-
                 {/* 5. Live Check-In Pricing Summary Card */}
                 <div className="bg-slate-900 text-white rounded-xl p-4 shadow-md">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-700 mb-2.5">
@@ -1681,11 +1656,13 @@ export default function LoanersPage() {
                       </span>
                     </div>
 
-                    {/* Deduct Security Deposit */}
-                    <div className="flex justify-between text-emerald-400 font-bold">
-                      <span>Less Security Deposit Held:</span>
-                      <span>-${depositHeld.toFixed(2)}</span>
-                    </div>
+                    {/* Only older loans issued with a deposit show it. */}
+                    {depositHeld > 0 && (
+                      <div className="flex justify-between text-emerald-400 font-bold">
+                        <span>Less Security Deposit Held:</span>
+                        <span>-${depositHeld.toFixed(2)}</span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Net Result Highlight */}
@@ -1697,7 +1674,9 @@ export default function LoanersPage() {
                             Net Amount to be Paid
                           </span>
                           <span className="text-[10px] text-slate-300">
-                            Charges (${totalIncurred.toFixed(2)}) exceed deposit (${depositHeld.toFixed(2)}) — collect from borrower
+                            {depositHeld > 0
+                              ? `Charges ($${totalIncurred.toFixed(2)}) exceed deposit ($${depositHeld.toFixed(2)}) — collect from borrower`
+                              : 'Collect from borrower'}
                           </span>
                         </>
                       ) : depositRefundAmount > 0 ? (
@@ -1715,7 +1694,7 @@ export default function LoanersPage() {
                             Settlement Balanced (Nil Due)
                           </span>
                           <span className="text-[10px] text-slate-400">
-                            Charges exactly equal deposit held ($0.00 balance)
+                            {depositHeld > 0 ? 'Charges exactly equal deposit held ($0.00 balance)' : 'No charges incurred'}
                           </span>
                         </>
                       )}
@@ -1910,7 +1889,7 @@ export default function LoanersPage() {
                 const totalIncurred = detailsAgreement.inbound.totalChargesDue !== undefined && detailsAgreement.inbound.totalChargesDue > 0
                   ? detailsAgreement.inbound.totalChargesDue
                   : computedTotal;
-                const depositHeld = detailsAgreement.inbound.securityDepositHeld ?? detailsAgreement.securityDepositHeld ?? 500;
+                const depositHeld = detailsAgreement.inbound.securityDepositHeld ?? detailsAgreement.securityDepositHeld ?? 0;
                 const netDue = detailsAgreement.inbound.netAmountDue !== undefined
                   ? detailsAgreement.inbound.netAmountDue
                   : Math.max(0, Number((totalIncurred - depositHeld).toFixed(2)));
@@ -1934,7 +1913,7 @@ export default function LoanersPage() {
                         </span>
                       ) : totalIncurred === 0 ? (
                         <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-lg border border-emerald-300">
-                          Clean Return • Full Deposit Refunded (${depositHeld.toFixed(2)})
+                          {depositHeld > 0 ? `Clean Return • Full Deposit Refunded ($${depositHeld.toFixed(2)})` : 'Clean Return • Nil Due'}
                         </span>
                       ) : (
                         <span className="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-300">
@@ -2008,10 +1987,12 @@ export default function LoanersPage() {
                         <span>Total Incurred Return Charges:</span>
                         <span className="font-bold text-slate-900">${totalIncurred.toFixed(2)}</span>
                       </div>
-                      <div className="flex justify-between text-emerald-700 font-medium">
-                        <span>Less Security Deposit Held:</span>
-                        <span className="font-bold">-${depositHeld.toFixed(2)}</span>
-                      </div>
+                      {depositHeld > 0 && (
+                        <div className="flex justify-between text-emerald-700 font-medium">
+                          <span>Less Security Deposit Held:</span>
+                          <span className="font-bold">-${depositHeld.toFixed(2)}</span>
+                        </div>
+                      )}
                       <div className="pt-2 border-t border-slate-200 flex justify-between items-center text-xs">
                         {netDue > 0 ? (
                           <>

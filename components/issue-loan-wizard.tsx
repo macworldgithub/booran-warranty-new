@@ -51,8 +51,9 @@ export function IssueLoanWizard({ sites, initialSiteId, purpose, staff, agreemen
     make: draft?.vehicle.make || '', model: draft?.vehicle.model || '', year: draft ? String(draft.vehicle.year) : '', vin: draft?.vehicle.vin || '',
     returnDate: initialReturn.slice(0, 10), returnTime: initialReturn.slice(11, 16), ro: draft?.roNumber || '',
     odometer: draft ? String(draft.outbound.odometerOut) : '', fuel: String(draft?.outbound.fuelLevelOutPercent ?? 100),
-    damage: draft?.outbound.damageNotes || '', deposit: String(draft?.securityDepositHeld ?? 500),
-    depositMethod: draft?.depositPaymentMethod || 'CARD_PREAUTH',
+    // Service loaners are issued without a security deposit.
+    damage: draft?.outbound.damageNotes || '', deposit: String(draft?.securityDepositHeld ?? 0),
+    depositMethod: draft?.depositPaymentMethod || 'NONE',
   });
   const [photos, setPhotos] = useState<LoanAgreementPhotos>(draft?.outbound.photos || {});
   const [licencePhoto, setLicencePhoto] = useState(draft?.customer.licencePhotoUrl || '');
@@ -157,7 +158,7 @@ export function IssueLoanWizard({ sites, initialSiteId, purpose, staff, agreemen
       if (!form.rego.trim() || form.rego.trim().toUpperCase() === 'TBA' || !form.make.trim() || !form.model.trim() || !/^[A-HJ-NPR-Z0-9]{17}$/i.test(form.vin.trim()) || !Number.isInteger(Number(form.year)) || Number(form.year) < 1900 || Number(form.year) > new Date().getFullYear() + 2) return fail(2, 'Enter the actual registration, make, model, year and 17-character vehicle VIN.');
       const due = new Date(`${form.returnDate}T${form.returnTime}`);
       if (!form.returnDate || !form.returnTime || !Number.isFinite(due.getTime()) || due.getTime() <= Date.now()) return fail(2, 'Choose a future expected return date and time.');
-      if (form.odometer === '' || !Number.isInteger(Number(form.odometer)) || Number(form.odometer) < 0 || form.fuel === '' || !Number.isFinite(Number(form.fuel)) || Number(form.fuel) < 0 || Number(form.fuel) > 100 || form.deposit === '' || !Number.isFinite(Number(form.deposit)) || Number(form.deposit) < 0) return fail(3, 'Enter a valid odometer, fuel/charge between 0 and 100%, and a non-negative deposit.');
+      if (form.odometer === '' || !Number.isInteger(Number(form.odometer)) || Number(form.odometer) < 0 || form.fuel === '' || !Number.isFinite(Number(form.fuel)) || Number(form.fuel) < 0 || Number(form.fuel) > 100) return fail(3, 'Enter a valid odometer and fuel/charge between 0 and 100%.');
     }
     if (!agreed || !electronic || !privacy) return fail(4, 'All three customer acknowledgements are required before activation.');
     if (!signature) return fail(5, 'Ask the customer to draw their signature before activation.');
@@ -259,7 +260,6 @@ export function IssueLoanWizard({ sites, initialSiteId, purpose, staff, agreemen
               </div>)}</div>
               {check('Cleanliness checked before departure.', clean, setClean)}
               <label className="block text-xs font-semibold">Existing damage / condition notes<textarea className={inputClass} rows={3} value={form.damage} onChange={event => setForm(current => ({ ...current, damage: event.target.value }))} /></label>
-              <div className="grid gap-3 sm:grid-cols-2">{field('deposit', 'Security deposit ($)', { required: true, type: 'number', min: 0, step: '0.01' })}<label className="text-xs font-semibold">Deposit method<select className={inputClass} value={form.depositMethod} onChange={event => setForm(current => ({ ...current, depositMethod: event.target.value }))}><option value="CARD_PREAUTH">Card pre-authorisation</option><option value="CASH">Cash</option><option value="NONE">No deposit</option></select></label></div>
             </fieldset>
           </Section>
           <Section number={4} title="Terms & Conditions" subtitle="Share with customer and confirm acknowledgements" open={open.includes(4)} toggle={() => setOpen(current => current.includes(4) ? current.filter(n => n !== 4) : [...current, 4])}>
