@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import Image from 'next/image';
-import { api } from '@/lib/api';
+import { api, resolveMediaUrl } from '@/lib/api';
 import type { LoanAgreement, LoanAgreementPhotos, LoanReservation, RegistrationState, UserProfile } from '@/lib/types';
 import { availableLoanFleet, localLoanDateTime, LOAN_PHOTO_SLOTS, readLoanPhoto } from '@/lib/loan-handover';
 import { LOAN_TERMS_TEXT } from '@/lib/loan-terms';
@@ -226,7 +226,7 @@ export function IssueLoanWizard({ sites, initialSiteId, purpose, staff, agreemen
               <label className="text-xs font-semibold text-slate-700">Licence state *<select className={inputClass} value={form.licenceState} onChange={event => setForm(current => ({ ...current, licenceState: event.target.value }))}>{['ACT', 'NSW', 'NT', 'QLD', 'SA', 'TAS', 'VIC', 'WA'].map(state => <option key={state}>{state}</option>)}</select></label>
               {field('expiry', 'Driver licence expiry', { required: true, type: 'date', min: today() })}
               <div className="sm:col-span-2">{check('I have physically sighted the customer’s current driver licence.', sighted, setSighted)}</div>
-              <div className="space-y-2 sm:col-span-2"><p className="text-xs font-semibold">Driver licence photo (optional)</p>{licencePhoto && <Image unoptimized width={320} height={200} src={licencePhoto} alt="Driver licence" className="h-24 rounded-lg object-contain" />}<div className="flex flex-wrap gap-2">{photoInput('licence', true)}{photoInput('licence', false)}{licencePhoto && <button type="button" className={secondary} onClick={() => setLicencePhoto('')}>Remove licence photo</button>}</div></div>
+              <div className="space-y-2 sm:col-span-2"><p className="text-xs font-semibold">Driver licence photo (optional)</p>{licencePhoto && <Image unoptimized width={320} height={200} src={resolveMediaUrl(licencePhoto)} alt="Driver licence" className="h-24 rounded-lg object-contain" />}<div className="flex flex-wrap gap-2">{photoInput('licence', true)}{photoInput('licence', false)}{licencePhoto && <button type="button" className={secondary} onClick={() => setLicencePhoto('')}>Remove licence photo</button>}</div></div>
             </fieldset>
           </Section>
           <Section number={2} title="Loan Vehicle & Schedule" subtitle={form.rego ? `${form.rego} · ${form.make} ${form.model}` : 'Select loaner vehicle'} open={open.includes(2)} toggle={() => setOpen(current => current.includes(2) ? current.filter(n => n !== 2) : [...current, 2])}>
@@ -255,7 +255,7 @@ export function IssueLoanWizard({ sites, initialSiteId, purpose, staff, agreemen
               <p className="text-xs text-slate-500">Odometer and fuel/charge are required. Add optional departure photos to record the vehicle’s condition.</p>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{LOAN_PHOTO_SLOTS.map(slot => <div key={slot.key} className="space-y-2 rounded-xl border border-slate-200 p-3">
                 <p className="text-xs font-bold">{slot.label}</p><p className="text-xs text-slate-500">{slot.guidance}</p>
-                {photos[slot.key] && <Image unoptimized width={320} height={200} src={photos[slot.key]!} alt={`${slot.label} departure condition`} className="h-28 w-full rounded-lg object-cover" />}
+                {photos[slot.key] && <Image unoptimized width={320} height={200} src={resolveMediaUrl(photos[slot.key])} alt={`${slot.label} departure condition`} className="h-28 w-full rounded-lg object-cover" />}
                 <div className="flex flex-wrap gap-2">{photoInput(slot.key, true)}{photoInput(slot.key, false)}{photos[slot.key] && <button type="button" className="text-xs font-semibold text-red-700 underline" onClick={() => setPhotos(current => ({ ...current, [slot.key]: undefined }))}>Remove {slot.label} photo</button>}</div>
               </div>)}</div>
               {check('Cleanliness checked before departure.', clean, setClean)}
