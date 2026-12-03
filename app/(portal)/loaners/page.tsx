@@ -197,6 +197,8 @@ export default function LoanersPage() {
 
   // Modals & CRUD State
   const [previewAgreement, setPreviewAgreement] = useState<LoanAgreement | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState('');
   const [returnAgreement, setReturnAgreement] = useState<LoanAgreement | null>(null);
   const [returnOdo, setReturnOdo] = useState('');
   const [returnFuel, setReturnFuel] = useState('75');
@@ -1210,32 +1212,43 @@ export default function LoanersPage() {
                 </div>
               </div>
 
-              {/* SHA-256 Cryptographic Hash */}
-              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center gap-3">
-                <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-emerald-800">Digitally Certified & SOW Compliant</p>
-                  <p className="text-[11px] font-mono text-emerald-700 truncate">
-                    SHA-256: 3a9f82d1c4e77699103c80e12345bcdef90123456789abcdef0123456789abcd
-                  </p>
+              {/* SHA-256 Cryptographic Hash: only for a signed agreement that has one */}
+              {previewAgreement.status !== 'DRAFT' && previewAgreement.pdfSha256Hash ? (
+                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center gap-3">
+                  <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-emerald-800">Digitally Certified & SOW Compliant</p>
+                    <p className="text-[11px] font-mono text-emerald-700 truncate">
+                      SHA-256: {previewAgreement.pdfSha256Hash}
+                    </p>
+                  </div>
                 </div>
-              </div>
+              ) : previewAgreement.status === 'DRAFT' ? (
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs font-bold text-amber-800">
+                  Awaiting customer signature. A signed PDF is available once the agreement is activated.
+                </div>
+              ) : null}
 
               {/* PDF Preview Actions */}
               <div className="text-center py-4 bg-slate-50 border border-slate-200 rounded-xl">
                 <p className="text-sm font-semibold text-slate-700 mb-3">
-                  Official 18-Clause PDF Agreement Generated
+                  Official 18-Clause PDF Agreement
                 </p>
-                <a
-                  href={`/api/v1/loan-agreements/${previewAgreement.id}/pdf`}
-                  download={`${previewAgreement.agreementNumber}.pdf`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#D71920] hover:bg-[#B91218] text-white rounded-lg text-sm font-bold shadow-sm transition-all"
+                <button
+                  type="button"
+                  disabled={pdfBusy}
+                  onClick={async () => {
+                    setPdfBusy(true); setPdfError('');
+                    try { await api.downloadLoanAgreementPdf(previewAgreement.id, `${previewAgreement.agreementNumber}.pdf`); }
+                    catch (failure) { setPdfError(failure instanceof Error ? failure.message : 'The PDF could not be downloaded.'); }
+                    finally { setPdfBusy(false); }
+                  }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#D71920] hover:bg-[#B91218] disabled:opacity-60 text-white rounded-lg text-sm font-bold shadow-sm transition-all"
                 >
                   <Download className="w-4 h-4" />
-                  Download Signed PDF (A4)
-                </a>
+                  {pdfBusy ? 'Preparing PDF…' : previewAgreement.status === 'DRAFT' ? 'Download Unsigned Draft PDF (A4)' : 'Download Signed PDF (A4)'}
+                </button>
+                {pdfError && <p role="alert" className="mt-3 text-xs font-semibold text-red-700">{pdfError}</p>}
               </div>
             </div>
 

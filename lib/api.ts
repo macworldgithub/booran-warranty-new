@@ -1140,6 +1140,26 @@ export const api = {
     return `${BASE_URL}/loan-agreements/${id}/pdf`;
   },
 
+  /** Downloads the agreement PDF with the user's session; a plain link cannot send the login. */
+  async downloadLoanAgreementPdf(id: string, fileName: string): Promise<void> {
+    const headers = { ...(getAuthHeader() as Record<string, string>) };
+    delete headers["Content-Type"];
+    const res = await fetch(`${BASE_URL}/loan-agreements/${id}/pdf`, { headers });
+    if (!res.ok) {
+      let message = `The PDF could not be downloaded (${res.status}).`;
+      try { message = (await res.json())?.message || message; } catch { /* not JSON */ }
+      throw new Error(message);
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
+
   // Geofence & Staff Presence
   async getGeofenceRoster(siteId: string): Promise<{
     siteId: string;
