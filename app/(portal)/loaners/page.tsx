@@ -28,6 +28,7 @@ import { LoanAgreement, LoanAgreementKpis, LoanReservation, UserProfile } from '
 import { LoanReservationsPanel } from '@/components/loan-reservations-panel';
 import { TdlRecordsPanel } from '@/components/tdl-records-panel';
 import { IssueLoanWizard } from '@/components/issue-loan-wizard';
+import { LoanConditionPhotos } from '@/components/loan-condition-photos';
 import { ALL_ASSIGNED_SITES, useClerkSite } from '@/components/clerk-site-context';
 
 type RooftopOption = { label: string; siteId: string; fullName: string };
@@ -1851,6 +1852,9 @@ export default function LoanersPage() {
                   </div>
                 </div>
               </div>
+
+              {/* Condition photos taken at issue and return */}
+              <LoanConditionPhotos agreement={detailsAgreement} />
 
               {/* Inbound Return Record (if returned) */}
               {detailsAgreement.inbound && (() => {
