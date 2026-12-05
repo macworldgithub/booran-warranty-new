@@ -1,3 +1,4 @@
+import type { PhotoRelevance } from './photo-relevance';
 export type UserRole = 'ADMIN' | 'CLERK' | 'TECHNICIAN';
 
 export type CaseStatus =
@@ -120,7 +121,10 @@ export interface EvidenceItem {
     analyzedAt: string;
     original: Record<string, string>;
     reviews: { values: Record<string, string>; editedBy: string; editedAt: string }[];
+    relevance?: PhotoRelevance;
   };
+  /** Photo relevance verdict saved by the server check at upload. */
+  relevance?: PhotoRelevance;
   id: string;
   ruleKey: string;
   name: string;

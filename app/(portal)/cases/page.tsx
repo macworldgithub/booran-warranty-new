@@ -1,5 +1,6 @@
 'use client';
 
+import { countPhotosNeedingReview } from '@/lib/photo-relevance';
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -43,6 +44,7 @@ export default function CasesPage() {
   const [brandFilter, setBrandFilter] = useState<string>('ALL');
   const [siteFilter, setSiteFilter] = useState<string>('ALL');
   const [flaggedOnly, setFlaggedOnly] = useState(false);
+  const [photoReviewOnly, setPhotoReviewOnly] = useState(false);
   const [ruleFilter, setRuleFilter] = useState<string>('');
   const [userRole, setUserRole] = useState<string>('');
   const [userId, setUserId] = useState<string>('');
@@ -149,6 +151,8 @@ export default function CasesPage() {
         ));
       if (!isMyCase) return false;
     }
+
+    if (photoReviewOnly && countPhotosNeedingReview(c.evidenceItems || c.evidence || []) === 0) return false;
 
     if (ruleFilter) {
       const flags = c.flagHistory || c.flags || [];
@@ -338,6 +342,17 @@ export default function CasesPage() {
                 <span>Flagged Only</span>
               </button>
               <button
+                onClick={() => setPhotoReviewOnly(!photoReviewOnly)}
+                aria-pressed={photoReviewOnly}
+                className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all flex items-center gap-2 cursor-pointer active:scale-95 ${photoReviewOnly
+                    ? 'bg-amber-50 border-amber-500 text-amber-800 font-bold shadow-xs'
+                    : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                  }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                <span>Photos Need Review</span>
+              </button>
+              <button
                 onClick={() => loadCases(page, limit)}
                 className="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300 transition-colors shadow-xs cursor-pointer active:scale-95"
                 title="Refresh"
@@ -374,7 +389,7 @@ export default function CasesPage() {
             Showing <strong className="text-slate-900 font-bold">{Math.min(page * limit, meta.total || cases.length)}</strong> of{' '}
             <strong className="text-slate-900 font-bold">{meta.total || cases.length}</strong> cases
           </span>
-          {(searchQuery || statusFilter !== 'ALL' || brandFilter !== 'ALL' || siteFilter !== 'ALL' || flaggedOnly || ruleFilter) && (
+          {(searchQuery || statusFilter !== 'ALL' || brandFilter !== 'ALL' || siteFilter !== 'ALL' || flaggedOnly || photoReviewOnly || ruleFilter) && (
             <button
               onClick={() => {
                 setSearchQuery('');
@@ -382,6 +397,7 @@ export default function CasesPage() {
                 setBrandFilter('ALL');
                 setSiteFilter('ALL');
                 setFlaggedOnly(false);
+                setPhotoReviewOnly(false);
                 setRuleFilter('');
               }}
               className="text-[#E11F26] hover:underline font-bold cursor-pointer"
@@ -443,6 +459,9 @@ export default function CasesPage() {
                           </Link>
 
                           <StatusBadge status={c.status} size="sm" />
+                          {countPhotosNeedingReview(c.evidenceItems || c.evidence || []) > 0 && (
+                            <div className="mt-1 text-xs font-semibold text-amber-800">{countPhotosNeedingReview(c.evidenceItems || c.evidence || [])} photo(s) need review</div>
+                          )}
 
                           {c.status === 'Flagged' && (
                             <span className="px-2 py-0.5 rounded-full bg-red-100 text-[#E11F26] font-mono text-[10px] font-bold">

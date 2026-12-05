@@ -8,6 +8,7 @@ import { StatusBadge } from '../../../../components/status-badge';
 import { Modal } from '../../../../components/modal';
 import { useToast } from '../../../../components/toast';
 import { api, resolveMediaUrl } from '../../../../lib/api';
+import { countPhotosNeedingReview, needsPhotoReview, photoRelevance, photoReviewLabel } from '../../../../lib/photo-relevance';
 import { CaseEvidenceRequirements } from '../../../../components/case-evidence-requirements';
 import { WarrantyCase, FlagReasonCode, SubmissionPackResponse } from '../../../../lib/types';
 
@@ -226,7 +227,7 @@ export default function CaseDetailPage() {
 
   // Evidence Gallery Search & Filter State
   const [evidenceSearch, setEvidenceSearch] = useState('');
-  const [evidenceFilter, setEvidenceFilter] = useState<'ALL' | 'FLAGGED' | 'MANDATORY' | 'PHOTO' | 'VIDEO'>('ALL');
+  const [evidenceFilter, setEvidenceFilter] = useState<'ALL' | 'FLAGGED' | 'NEEDS_REVIEW' | 'MANDATORY' | 'PHOTO' | 'VIDEO'>('ALL');
 
   // Modals
   const [flagModalOpen, setFlagModalOpen] = useState(false);
@@ -622,6 +623,7 @@ export default function CaseDetailPage() {
       const activeFlag = flagsList.find((f) => f.evidenceRuleKey === item.ruleKey && !f.resolvedAt);
 
       if (evidenceFilter === 'FLAGGED' && !activeFlag) return false;
+      if (evidenceFilter === 'NEEDS_REVIEW' && !needsPhotoReview(item)) return false;
       if (evidenceFilter === 'MANDATORY' && !((item as any).isMandatory || ['vin_photo', 'odometer_photo', 'front_vehicle_photo', 'fault_location'].includes(item.ruleKey))) return false;
       if (evidenceFilter === 'PHOTO' && item.mediaType !== 'image') return false;
       if (evidenceFilter === 'VIDEO' && item.mediaType !== 'video') return false;
@@ -1190,6 +1192,7 @@ export default function CaseDetailPage() {
               {[
                 { id: 'ALL', label: 'All Items' },
                 { id: 'FLAGGED', label: 'Flagged Only' },
+                { id: 'NEEDS_REVIEW', label: `Photos Needing Review (${countPhotosNeedingReview(evidenceList)})` },
                 { id: 'MANDATORY', label: 'Mandatory' },
                 { id: 'PHOTO', label: 'Photos' },
                 { id: 'VIDEO', label: 'Videos' },
@@ -1275,6 +1278,11 @@ export default function CaseDetailPage() {
                       {item.mediaType}
                     </span>
 
+                    {!activeFlag && needsPhotoReview(item) && (
+                      <span title={photoRelevance(item)?.reason || ''} className="absolute top-2 right-2 px-2 py-0.5 rounded bg-amber-500 text-white text-[10px] font-bold uppercase tracking-wider shadow-xs">
+                        Needs review
+                      </span>
+                    )}
                     {activeFlag && (
                       <span className="absolute top-2 right-2 px-2 py-0.5 rounded bg-[#E11F26] text-white text-[10px] font-bold uppercase tracking-wider backdrop-blur-sm shadow-xs">
                         ⚠️ FLAGGED
@@ -1288,6 +1296,12 @@ export default function CaseDetailPage() {
                       {item.name}
                     </p>
                     <p className="font-mono text-[10px] text-slate-500">Key: {item.ruleKey}</p>
+                    {needsPhotoReview(item) && (
+                      <div className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-900">
+                        <p className="font-bold">Needs review: {photoReviewLabel(item)}</p>
+                        {photoRelevance(item)?.reason && <p>{photoRelevance(item)?.reason}</p>}
+                      </div>
+                    )}
                     {item.aiAnalysis && (
                       <details className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
                         <summary className="cursor-pointer font-semibold">AI evidence review</summary>
